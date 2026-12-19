@@ -1,3 +1,4 @@
+import { withCors } from './lib/cors.mjs';
 import { toFile } from '@anthropic-ai/sdk';
 import { json } from './lib/server.mjs';
 import { isOwner } from './lib/owner.mjs';
@@ -16,7 +17,7 @@ const TYPES = {
 };
 const MAX = 5.5 * 1024 * 1024;
 
-export default async (req) => {
+export default withCors(async (req) => {
   if (!process.env.ANTHROPIC_API_KEY) return json({ error: 'Add ANTHROPIC_API_KEY in Netlify to use course material.' }, 503);
   if (!(await isOwner(req))) return json({ error: 'This device is not set up for Ask yet. Open Settings, then Ask.' }, 401);
   const url = new URL(req.url);
@@ -57,6 +58,6 @@ export default async (req) => {
   }
 
   return json({ error: 'Method not allowed' }, 405);
-};
+});
 
 export const config = { path: '/api/materials' };

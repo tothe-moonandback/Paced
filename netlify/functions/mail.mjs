@@ -1,9 +1,10 @@
+import { withCors } from './lib/cors.mjs';
 import { userStore, validDeviceId, json } from './lib/server.mjs';
 import { accessTokenFor, inbox } from './lib/msgraph.mjs';
 
 // POST { deviceId }             -> latest inbox (read-only)
 // POST { deviceId, signOut: 1 } -> forget the Microsoft connection
-export default async (req) => {
+export default withCors(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   const { deviceId, signOut } = await req.json().catch(() => ({}));
   if (!validDeviceId(deviceId)) return json({ error: 'Bad device id' }, 400);
@@ -20,6 +21,6 @@ export default async (req) => {
     await store.setJSON(deviceId, u);
     return json({ connected: !!u.ms?.refresh, expired: !!u.ms?.expired, account: u.ms?.account || null, error: e.message }, 502);
   }
-};
+});
 
 export const config = { path: '/api/mail' };

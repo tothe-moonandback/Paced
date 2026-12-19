@@ -1,6 +1,7 @@
 // Per-course study tracker: hours this week against a target, topics, a study log,
 // course material for Ask, and an Excel export with one sheet per course.
 import { state, save } from './store.js';
+import { API } from './api.js';
 import * as U from './util.js';
 import { I, openSheet, closeSheet, toast, field, group, timePicker, readTime, minsOf, dateInput, readDate } from './ui.js';
 import { ctx } from './ctx.js';
@@ -188,7 +189,7 @@ const authed = (init = {}) => ({ ...init, headers: { ...(init.headers || {}), 'x
 export async function loadMaterials(code) {
   ui.materials[code] = ui.materials[code] || null;
   try {
-    const res = await fetch(`/api/materials?course=${encodeURIComponent(code)}`, authed());
+    const res = await fetch(API + `/api/materials?course=${encodeURIComponent(code)}`, authed());
     const j = await res.json();
     ui.materials[code] = res.ok ? j.items : [];
     if (!res.ok) toast(j.error);
@@ -201,7 +202,7 @@ export async function uploadMaterials(code, files) {
   let added = 0;
   for (const f of files) {
     try {
-      const res = await fetch('/api/materials', authed({ method: 'POST', body: f, headers: { 'Content-Type': f.type || 'application/octet-stream', 'x-course': code, 'x-filename': encodeURIComponent(f.name) } }));
+      const res = await fetch(API + '/api/materials', authed({ method: 'POST', body: f, headers: { 'Content-Type': f.type || 'application/octet-stream', 'x-course': code, 'x-filename': encodeURIComponent(f.name) } }));
       const j = await res.json().catch(() => ({ error: `Upload failed (HTTP ${res.status})` }));
       if (!res.ok) { toast(`${f.name}: ${j.error}`); continue; }
       (ui.materials[code] ||= []).push(j.item);
@@ -360,7 +361,7 @@ export const actions = {
   },
   'material-del': async ({ code, id }) => {
     if (!confirm('Remove this file from Ask?')) return;
-    const res = await fetch(`/api/materials?id=${encodeURIComponent(id)}`, authed({ method: 'DELETE' }));
+    const res = await fetch(API + `/api/materials?id=${encodeURIComponent(id)}`, authed({ method: 'DELETE' }));
     if (!res.ok) return toast((await res.json().catch(() => ({}))).error || 'Could not remove it');
     ui.materials[code] = (ui.materials[code] || []).filter((m) => m.id !== id);
     save(); toast('Removed');

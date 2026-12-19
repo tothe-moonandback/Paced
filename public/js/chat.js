@@ -1,6 +1,7 @@
 // Ask: a study chat per course, answered by Claude through /api/chat with the
 // course's uploaded material and your plan as context.
 import { state, save } from './store.js';
+import { API } from './api.js';
 import * as U from './util.js';
 import { $, I, openSheet, closeSheet, toast, field } from './ui.js';
 import { ctx } from './ctx.js';
@@ -42,7 +43,7 @@ export function contextFor(code, now = Date.now()) {
 
 /** Streams an answer. onText gets the full text so far. */
 export async function ask(code, messages, onText) {
-  const res = await fetch('/api/chat', {
+  const res = await fetch(API + '/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-paced-key': state.chatKey || '' },
     body: JSON.stringify({ course: code === 'general' ? '' : code, messages, context: contextFor(code) }),
@@ -167,7 +168,7 @@ export const actions = {
   },
   'chat-claim': async () => {
     try {
-      const res = await fetch('/api/owner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'claim' }) });
+      const res = await fetch(API + '/api/owner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'claim' }) });
       const j = await res.json();
       if (!res.ok) { toast(j.error); return actions['chat-paste'](); }
       state.chatKey = j.key; save();
@@ -207,7 +208,7 @@ export const forms = {
   },
   'chat-key': async (f) => {
     const key = f.get('key').trim();
-    const res = await fetch('/api/owner', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-paced-key': key }, body: JSON.stringify({ action: 'check' }) });
+    const res = await fetch(API + '/api/owner', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-paced-key': key }, body: JSON.stringify({ action: 'check' }) });
     const j = await res.json().catch(() => ({}));
     if (!j.ok) return toast("That key doesn't match. Copy it again from your other device.");
     state.chatKey = key; closeSheet(); save(); toast('Ask is ready on this device');

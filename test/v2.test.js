@@ -103,3 +103,18 @@ test('chat request: files first and cached, context only on the last turn, fallb
   assert.equal(buildRequest({ messages: [{ role: 'assistant', text: 'hi' }] }, [], { model: 'x' }), null);
   assert.equal(buildRequest(body, [], { model: 'claude-haiku-5-5', fallback: false }).fallbacks, undefined);
 });
+
+test('CORS: GitHub Pages origin is allowed, others are not', async () => {
+  const { withCors } = await import('../netlify/functions/lib/cors.mjs');
+  const h = withCors(async () => Response.json({ ok: true }));
+  const gh = { origin: 'https://tothe-moonandback.github.io' };
+  const pre = await h(new Request('https://x/api/chat', { method: 'OPTIONS', headers: gh }));
+  assert.equal(pre.status, 204);
+  assert.match(pre.headers.get('access-control-allow-headers'), /x-paced-key/);
+  const res = await h(new Request('https://x/api/config', { headers: gh }));
+  assert.equal(res.headers.get('access-control-allow-origin'), gh.origin);
+  assert.deepEqual(await res.json(), { ok: true });
+  const evil = await h(new Request('https://x/api/config', { headers: { origin: 'https://evil.example' } }));
+  assert.equal(evil.headers.get('access-control-allow-origin'), null);
+  assert.equal((await h(new Request('https://x/api/chat', { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }))).status, 403);
+});

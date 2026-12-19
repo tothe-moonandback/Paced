@@ -2,10 +2,12 @@
 // server keeps the connection so it can check for coursework emails every hour.
 // Paced only has Mail.Read: it cannot send, delete or move anything.
 
-const post = (body) => fetch('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+import { API } from './api.js';
+
+const post = (body) => fetch(API + '/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export function signIn(deviceId) {
-  location.assign(`/api/ms/login?device=${encodeURIComponent(deviceId)}`);
+  location.assign(API + `/api/ms/login?device=${encodeURIComponent(deviceId)}`);
 }
 
 export async function signOut(deviceId) {

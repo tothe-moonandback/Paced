@@ -47,7 +47,7 @@ async function notify(title, body) {
   try {
     if (Notification.permission !== 'granted') return;
     const reg = await navigator.serviceWorker.ready;
-    reg.showNotification(title, { body, icon: '/icons/icon-192.png', tag: 'paced-focus' });
+    reg.showNotification(title, { body, icon: 'icons/icon-192.png', tag: 'paced-focus' });
   } catch {}
 }
 

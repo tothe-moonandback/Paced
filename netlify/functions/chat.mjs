@@ -1,9 +1,10 @@
+import { withCors } from './lib/cors.mjs';
 import { json } from './lib/server.mjs';
 import { isOwner } from './lib/owner.mjs';
 import { claude, materials, MODEL, usesFallback } from './lib/claude.mjs';
 import { buildRequest, SENTINEL } from './lib/chatreq.mjs';
 
-export default async (req) => {
+export default withCors(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   if (!process.env.ANTHROPIC_API_KEY) return json({ error: 'Ask needs a Claude API key. Add ANTHROPIC_API_KEY in Netlify, then redeploy.' }, 503);
   if (!(await isOwner(req))) return json({ error: 'This device is not set up for Ask yet. Open Settings, then Ask.' }, 401);
@@ -41,6 +42,6 @@ export default async (req) => {
     cancel() { stream.abort(); },
   });
   return new Response(out, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
-};
+});
 
 export const config = { path: '/api/chat' };

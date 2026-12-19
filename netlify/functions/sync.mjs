@@ -1,8 +1,9 @@
+import { withCors } from './lib/cors.mjs';
 import { userStore, allowedFeed, validDeviceId, json } from './lib/server.mjs';
 
 // Stores what the hourly checker needs: push subscription, feed links,
 // finished items, manual deadlines and reminder settings. Nothing else.
-export default async (req) => {
+export default withCors(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
   const text = await req.text();
   if (text.length > 200_000) return json({ error: 'Too large' }, 413);
@@ -29,6 +30,6 @@ export default async (req) => {
   };
   await store.setJSON(body.deviceId, next);
   return json({ ok: true, lastError: next.lastError || null });
-};
+});
 
 export const config = { path: '/api/sync' };

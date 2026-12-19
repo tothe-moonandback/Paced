@@ -1,4 +1,5 @@
 import { state, save, onChange, setStatus, replaceState, resetState } from './store.js';
+import { API } from './api.js';
 import { classOccurrences, planStudy } from './planner.js';
 import * as U from './util.js';
 import * as Mail from './mail.js';
@@ -695,7 +696,7 @@ async function refreshFeeds(force = false) {
   await Promise.all(state.feeds.map(async (f) => {
     if (!force && f.lastFetched && Date.now() - f.lastFetched < 20 * MIN) return;
     try {
-      const res = await fetch('/api/ics?url=' + encodeURIComponent(f.url));
+      const res = await fetch(API + '/api/ics?url=' + encodeURIComponent(f.url));
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || `Sync failed (${res.status})`);
       state.feedEvents[f.id] = j.events;
@@ -727,7 +728,7 @@ async function serverSync(extra = {}) {
     settings: { reminders: state.settings.reminders, digestHour: state.settings.digestHour, mailAlerts: state.settings.mailAlerts !== false },
     ...extra,
   };
-  const res = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const res = await fetch(API + '/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Sync failed');
 }
 
@@ -834,7 +835,7 @@ const actions = {
   'test-push': async () => {
     try {
       await serverSync();
-      const res = await fetch('/api/test-push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: state.deviceId }) });
+      const res = await fetch(API + '/api/test-push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: state.deviceId }) });
       const j = await res.json();
       toast(res.ok ? 'Test sent. Check your notifications.' : j.error);
     } catch (e) { toast(e.message); }
@@ -999,9 +1000,9 @@ async function boot() {
   Focus.initFocus();
   Chat.initChat();
   render();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   try {
-    const res = await fetch('/api/config');
+    const res = await fetch(API + '/api/config');
     if (res.ok) Object.assign(config, await res.json());
   } catch {}
   const back = Mail.handleReturn();
