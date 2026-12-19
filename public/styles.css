@@ -1,4 +1,4 @@
-/* Slate. Night notebook.
+/* Paced. Night notebook.
    Deep navy + faint graph-paper grid, chalk text, one colour per kind of thing.
    Big Shoulders Display for numbers and headings (scoreboard), Manrope for text. */
 
@@ -333,7 +333,7 @@ form:has(select[name="when"] option[value="set"]:checked) .when-set { display: b
 .chooser b { font: 800 24px var(--display); letter-spacing: .02em; margin-top: 8px; }
 .chooser span:last-child { font-size: 13px; color: var(--muted); }
 .sw { width: 12px; height: 12px; border-radius: 3px; background: var(--k); }
-@keyframes up { from { transform: translateY(100%); } }
+@keyframes up { from { transform: tranpacedY(100%); } }
 @keyframes fade { from { opacity: 0; } }
 
 /* ---------- dock */
@@ -359,12 +359,12 @@ form:has(select[name="when"] option[value="set"]:checked) .when-set { display: b
 /* ---------- toast */
 .toast {
   position: fixed; left: 50%; z-index: 60; bottom: calc(var(--dock-h) + var(--safe-b) + 26px);
-  transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
+  transform: tranpaced(-50%, 16px); opacity: 0; pointer-events: none;
   background: var(--chalk); color: var(--bg); padding: 11px 18px; border-radius: 12px;
   font-size: 14.5px; font-weight: 700; max-width: calc(100vw - 40px); text-align: center;
   transition: opacity .2s, transform .2s;
 }
-.toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.toast.is-on { opacity: 1; transform: tranpaced(-50%, 0); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }

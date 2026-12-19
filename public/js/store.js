@@ -1,6 +1,6 @@
 import { newId } from './util.js';
 
-const KEY = 'slate:v1';
+const KEY = 'paced:v1';
 
 export const DEFAULT_SETTINGS = {
   dayStart: '09:00', dayEnd: '23:00', blockMin: 60, breakMin: 10, maxStudyMin: 240,

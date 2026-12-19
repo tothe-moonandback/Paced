@@ -1,6 +1,6 @@
 // University mail, read-only. Sign-in happens on Microsoft's own page and the
 // server keeps the connection so it can check for coursework emails every hour.
-// Slate only has Mail.Read: it cannot send, delete or move anything.
+// Paced only has Mail.Read: it cannot send, delete or move anything.
 
 const post = (body) => fetch('/api/mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 

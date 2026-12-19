@@ -1,4 +1,4 @@
-# Slate
+# Paced
 
 A day planner for uni. It pulls your assignment deadlines from Moodle, puts them next to your weekly timetable, and fills your free time with study blocks so you finish before each deadline. It can send push notifications to your phone when a new assignment shows up and before things are due, and it can show your university inbox (read-only).
 
@@ -17,9 +17,9 @@ Built as a web app (PWA). On iPhone you add it to the Home Screen and it behaves
 
 ## How the university connection works
 
-**Moodle (e-learning.msa.edu.eg)**: Moodle can export your calendar as a private link. That link has every assignment due date in it. Slate reads that link, so no password is stored anywhere.
+**Moodle (e-learning.msa.edu.eg)**: Moodle can export your calendar as a private link. That link has every assignment due date in it. Paced reads that link, so no password is stored anywhere.
 
-**University mail**: you sign in on Microsoft's own page. Slate asks for `Mail.Read` only, which means it can read your inbox and nothing else. It cannot send, delete or move mail.
+**University mail**: you sign in on Microsoft's own page. Paced asks for `Mail.Read` only, which means it can read your inbox and nothing else. It cannot send, delete or move mail.
 
 Your password never touches this app or its server.
 
@@ -58,7 +58,7 @@ Redeploy after adding them (**Deploys**, then **Trigger deploy**).
 
 1. Open your Netlify link in **Safari**.
 2. Tap **Share**, then **Add to Home Screen**.
-3. Open Slate from the Home Screen icon (not from Safari). Notifications only work this way on iOS.
+3. Open Paced from the Home Screen icon (not from Safari). Notifications only work this way on iOS.
 4. Go to **Settings** and tap **Turn on notifications**, then **Send test**.
 
 ### 4. Connect Moodle
@@ -67,27 +67,27 @@ Redeploy after adding them (**Deploys**, then **Trigger deploy**).
 2. Go to **Calendar**, then **Import or export calendars**, then **Export calendar**.
 3. Choose **All courses** and **Recent and next 60 days**.
 4. Tap **Get calendar URL** and copy the link.
-5. In Slate: **Settings**, then **Connect Moodle calendar**, paste it.
+5. In Paced: **Settings**, then **Connect Moodle calendar**, paste it.
 
 Treat that link like a password: anyone with it can read your Moodle calendar. If it leaks, export a new one in Moodle.
 
 ### 5. Connect university mail
 
-This lets Slate check your MSA inbox every hour and notify you about coursework emails (assignments, quizzes, deadlines, sheets), in English or Arabic. It needs a free Microsoft app registration.
+This lets Paced check your MSA inbox every hour and notify you about coursework emails (assignments, quizzes, deadlines, sheets), in English or Arabic. It needs a free Microsoft app registration.
 
 1. Go to https://portal.azure.com and sign in (a personal Microsoft account works).
 2. Open **Microsoft Entra ID**, then **App registrations**, then **New registration**.
-3. Name: `Slate`. Supported account types: **Accounts in any organizational directory (Multitenant)**.
+3. Name: `Paced`. Supported account types: **Accounts in any organizational directory (Multitenant)**.
 4. Redirect URI: platform **Web**, value `https://YOUR-SITE.netlify.app/api/ms/callback`
 5. Open **API permissions**, then **Add a permission**, then **Microsoft Graph**, then **Delegated**, and add `Mail.Read`, `User.Read` and `offline_access`.
 6. Open **Certificates & secrets**, then **New client secret**. Copy the secret **Value** right away (it's shown once).
 7. Copy the **Application (client) ID** from the Overview page.
 8. In Netlify, add `MS_CLIENT_ID` and `MS_CLIENT_SECRET` with those values, then redeploy.
-9. In Slate, open **Mail** and tap **Sign in with Microsoft**. Use your university account. Your password goes to Microsoft only, never to Slate.
+9. In Paced, open **Mail** and tap **Sign in with Microsoft**. Use your university account. Your password goes to Microsoft only, never to Paced.
 
 If Microsoft says **"Need admin approval"**, MSA's IT has blocked students from approving outside apps. Nothing on our side can get around that. You can ask MSA IT to approve it (it only reads mail), or rely on Moodle, which already has the deadlines.
 
-Read-only means read-only: with `Mail.Read` Slate cannot send, reply, delete or move anything.
+Read-only means read-only: with `Mail.Read` Paced cannot send, reply, delete or move anything.
 
 ## Privacy
 

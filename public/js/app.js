@@ -142,7 +142,7 @@ function renderToday() {
   if (freshMail.length) alerts.push(`<a class="alert is-mail" href="#mail"><b>${freshMail.length === 1 ? '1 coursework email' : `${freshMail.length} coursework emails`}</b> you haven't read: ${esc(freshMail[0].subject)}${freshMail.length > 1 ? ' and more' : ''}</a>`);
   if (presetAvailable()) alerts.push(presetBanner());
   if (isIOS() && !isStandalone()) {
-    alerts.push('<div class="alert is-info">To get notifications on iPhone, tap Share then <b>Add to Home Screen</b>, and open Slate from there.</div>');
+    alerts.push('<div class="alert is-info">To get notifications on iPhone, tap Share then <b>Add to Home Screen</b>, and open Paced from there.</div>');
   }
   const feedErr = state.feeds.find((f) => f.error);
   if (feedErr) alerts.push(`<a class="alert is-bad" href="#settings">Couldn't read "${esc(feedErr.name)}": ${esc(feedErr.error)}</a>`);
@@ -339,7 +339,7 @@ function presetAvailable() {
 
 function presetBanner() {
   const n = parseExamTable(PRESET_EXAMS.text).length;
-  return `<div class="alert is-info">Add your ${PRESET_EXAMS.label} (${n} exams) so Slate plans revision for them?
+  return `<div class="alert is-info">Add your ${PRESET_EXAMS.label} (${n} exams) so Paced plans revision for them?
     <div class="btn-row"><button class="pill" data-action="add-preset">Add exams</button><button class="link-btn" data-action="dismiss-preset">Not now</button></div></div>`;
 }
 
@@ -385,7 +385,7 @@ function renderMail() {
     return `${head}
       <div class="empty left">
         <p>${m.expired ? 'Your Microsoft sign-in expired.' : 'Get told when a doctor emails about coursework.'}</p>
-        <p class="muted">You sign in on Microsoft's own page, so Slate never sees your password. It can only <b>read</b> mail: it cannot send, delete or move anything. Slate checks your inbox every hour and notifies you about assignments, quizzes and deadlines.</p>
+        <p class="muted">You sign in on Microsoft's own page, so Paced never sees your password. It can only <b>read</b> mail: it cannot send, delete or move anything. Paced checks your inbox every hour and notifies you about assignments, quizzes and deadlines.</p>
         <button class="btn" data-action="mail-signin">Sign in with Microsoft</button>
         ${ui.mailError ? `<p class="error">${esc(ui.mailError)}</p>` : ''}
       </div>`;
@@ -428,7 +428,7 @@ function renderSettings() {
 
     <section class="block-section">
       <h3 class="section-title">Notifications</h3>
-      ${!pushSupported ? `<p class="muted small">${isIOS() ? 'Open Slate from your Home Screen to turn on notifications (Share, then Add to Home Screen).' : 'This browser does not support push notifications.'}</p>` : state.push.enabled ? `
+      ${!pushSupported ? `<p class="muted small">${isIOS() ? 'Open Paced from your Home Screen to turn on notifications (Share, then Add to Home Screen).' : 'This browser does not support push notifications.'}</p>` : state.push.enabled ? `
         <div class="setting-row"><div><b>On</b><span class="muted small">New deadlines, reminders and a morning summary.</span></div><button class="pill" data-action="test-push">Send test</button></div>
         <label class="field"><span>Remind me before a deadline</span>
           <div class="chips">${[10080, 4320, 1440, 360, 180, 60].map((m) => `<button class="chip ${s.reminders.includes(m) ? 'is-on' : ''}" data-action="toggle-reminder" data-m="${m}">${remLabel(m)}</button>`).join('')}</div>
@@ -446,7 +446,7 @@ function renderSettings() {
 
     <section class="block-section">
       <h3 class="section-title">Study planner</h3>
-      <p class="muted small">Slate puts study blocks into your free time before each deadline, earliest deadline first.</p>
+      <p class="muted small">Paced puts study blocks into your free time before each deadline, earliest deadline first.</p>
       <div class="grid2">
         <label class="field"><span>Day starts</span><select data-setting="dayStart">${hourOptions(5 * 60, 13 * 60, s.dayStart)}</select></label>
         <label class="field"><span>Day ends</span><select data-setting="dayEnd">${hourOptions(17 * 60, 23 * 60 + 30, s.dayEnd)}</select></label>
@@ -472,7 +472,7 @@ function renderSettings() {
       </div>
       <input type="file" id="import-file" accept="application/json" hidden>
     </section>
-    <p class="muted small center">Slate 1.0</p>`;
+    <p class="muted small center">Paced 1.0</p>`;
 }
 
 const ROUTES = { today: renderToday, deadlines: renderDeadlines, week: renderWeek, mail: renderMail, settings: renderSettings };
@@ -563,7 +563,7 @@ function deadlineForm(d = {}) {
         <button class="btn" type="submit">${editing ? 'Save' : 'Add deadline'}</button>
         ${editing ? `<button class="btn btn-ghost" type="button" data-action="toggle-done" data-uid="${esc(d.uid)}">${d.done ? 'Mark not done' : 'Mark done'}</button>` : ''}
       </div>
-      ${editing ? `<button class="link-btn danger" type="button" data-action="${isFeed ? 'hide-deadline' : 'del-deadline'}" data-uid="${esc(d.uid)}">${isFeed ? 'Hide from Slate' : 'Delete'}</button>` : ''}
+      ${editing ? `<button class="link-btn danger" type="button" data-action="${isFeed ? 'hide-deadline' : 'del-deadline'}" data-uid="${esc(d.uid)}">${isFeed ? 'Hide from Paced' : 'Delete'}</button>` : ''}
     </form>`);
 }
 
@@ -672,7 +672,7 @@ function feedForm() {
       </ol>
       ${field('Calendar link', '<input name="url" type="url" required placeholder="https://e-learning.msa.edu.eg/calendar/export_execute.php?...">')}
       ${field('Name', '<input name="name" maxlength="40" value="Moodle">')}
-      <p class="muted small">This link only lets Slate read your Moodle calendar. No password is stored. Keep it private like a password anyway.</p>
+      <p class="muted small">This link only lets Paced read your Moodle calendar. No password is stored. Keep it private like a password anyway.</p>
       <button class="btn" type="submit">Connect</button>
     </form>`);
 }
@@ -743,7 +743,7 @@ async function enablePush() {
   try {
     if (!config.publicKey) throw new Error('Notifications are not set up on the server yet (VAPID keys missing).');
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them in iPhone Settings, Notifications, Slate.');
+    if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them in iPhone Settings, Notifications, Paced.');
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(config.publicKey) });
     state.push = { enabled: true, subscription: sub.toJSON() };
@@ -818,7 +818,7 @@ const actions = {
   'del-event': ({ id }) => { state.events = state.events.filter((e) => e.id !== id); closeSheet(); save(); toast('Event deleted'); },
   'add-feed': feedForm,
   'del-feed': ({ id }) => {
-    if (!confirm('Remove this calendar? Its deadlines disappear from Slate.')) return;
+    if (!confirm('Remove this calendar? Its deadlines disappear from Paced.')) return;
     state.feeds = state.feeds.filter((f) => f.id !== id);
     delete state.feedEvents[id];
     save();
@@ -847,7 +847,7 @@ const actions = {
   },
   export: () => {
     const blob = new Blob([JSON.stringify({ ...state, mail: undefined }, null, 2)], { type: 'application/json' });
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `slate-backup-${new Date().toISOString().slice(0, 10)}.json` });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `paced-backup-${new Date().toISOString().slice(0, 10)}.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
@@ -859,14 +859,14 @@ const actions = {
     toast('Sample data loaded');
   },
   reset: () => {
-    if (!confirm('Erase all Slate data on this phone? This cannot be undone.')) return;
+    if (!confirm('Erase all Paced data on this phone? This cannot be undone.')) return;
     if (state.push.enabled) serverSync({ delete: true }).catch(() => {});
     resetState();
     toast('Erased');
   },
   'mail-signin': () => Mail.signIn(state.deviceId),
   'mail-signout': async () => {
-    if (!confirm('Disconnect your university mail from Slate?')) return;
+    if (!confirm('Disconnect your university mail from Paced?')) return;
     await Mail.signOut(state.deviceId);
     state.mail = { items: [], fetchedAt: 0, connected: false };
     save(); toast('Mail disconnected');
@@ -962,7 +962,7 @@ document.addEventListener('change', (e) => {
         if (data.version !== 1) throw new Error();
         replaceState({ ...data, deviceId: state.deviceId, push: state.push });
         toast('Backup restored');
-      } catch { toast("That file isn't a Slate backup"); }
+      } catch { toast("That file isn't a Paced backup"); }
     });
     return;
   }
