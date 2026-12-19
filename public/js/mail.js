@@ -5,8 +5,8 @@
 
 const AUTH = 'https://login.microsoftonline.com/organizations/oauth2/v2.0';
 const SCOPES = 'openid profile offline_access User.Read Mail.Read';
-const TOKENS = 'wa2ty:ms-tokens';
-const PENDING = 'wa2ty:ms-pending';
+const TOKENS = 'slate:ms-tokens';
+const PENDING = 'slate:ms-pending';
 
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const randomString = (n = 48) => b64url(crypto.getRandomValues(new Uint8Array(n)));

@@ -69,3 +69,14 @@ test('no study block shorter than 30 minutes', () => {
     assert.equal(blocks.reduce((s, b) => s + (b.end - b.start) / 60000, 0), est);
   }
 });
+
+test('exam revision waits until its window, but pulls earlier if time is short', () => {
+  const exam = { uid: 'exam-1', due: at(10, 9), estimateMin: 240, notBefore: at(10, 9) - 4 * 24 * H };
+  let { blocks } = planStudy({ now: at(0, 8), busy: [], settings, assignments: [exam] });
+  assert.ok(blocks.length && blocks.every((b) => b.start >= exam.notBefore));
+  // A window too small for the work: the planner goes earlier rather than giving up.
+  const tight = { ...exam, estimateMin: 1800 };
+  ({ blocks } = planStudy({ now: at(0, 8), busy: [], settings, assignments: [tight] }));
+  assert.ok(blocks.some((b) => b.start < tight.notBefore));
+  assert.equal(blocks.reduce((s, b) => s + (b.end - b.start) / 60000, 0), 1800);
+});

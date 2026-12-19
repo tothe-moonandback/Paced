@@ -58,12 +58,15 @@ export function planStudy({ now, assignments, busy, settings = {}, horizonDays =
   for (const a of todo) {
     let remaining = Math.max(0, (a.estimateMin ?? 120) - (a.loggedMin || 0));
     const deadline = a.due - bufferMin * MIN;
-    for (let pass = 0; pass < 2 && remaining > 0; pass++) {
-      for (let d = startOfDay(now); d.getTime() < Math.min(deadline, horizonEnd) && remaining > 0; d = addDays(d, 1)) {
+    // Passes: 0 spreads one block a day, 1 fills, 2 ignores notBefore if time ran short.
+    for (let pass = 0; pass < 3 && remaining > 0; pass++) {
+      const from = pass < 2 && a.notBefore ? Math.max(now, a.notBefore) : now;
+      if (pass === 2 && !(a.notBefore > now)) break;
+      for (let d = startOfDay(from); d.getTime() < Math.min(deadline, horizonEnd) && remaining > 0; d = addDays(d, 1)) {
         const key = d.getTime();
         let used = usedPerDay.get(key) || 0;
         if (used >= maxStudyMin) continue;
-        const s0 = Math.max(atMinutes(d, hm(dayStart)).getTime(), earliest);
+        const s0 = Math.max(atMinutes(d, hm(dayStart)).getTime(), earliest, pass < 2 && a.notBefore ? a.notBefore : 0);
         const e0 = Math.min(atMinutes(d, hm(dayEnd)).getTime(), deadline);
         let placedToday = 0;
         // Prefer slots that fit a full block; short gaps are a fallback.
@@ -71,21 +74,25 @@ export function planStudy({ now, assignments, busy, settings = {}, horizonDays =
         const slots = freeSlots(d, occupied, s0, e0, breakMin);
         const ordered = [...slots.filter((x) => x.end - x.start >= want * MIN), ...slots.filter((x) => x.end - x.start < want * MIN)];
         for (const slot of ordered) {
-          if (remaining <= 0 || used >= maxStudyMin) break;
-          if (pass === 0 && placedToday > 0) break;
-          const room = Math.min(maxStudyMin - used, (slot.end - slot.start) / MIN);
-          let len = Math.min(blockMin, remaining, room);
-          // Never leave a leftover shorter than a minimum block.
-          const rest = remaining - len;
-          if (rest > 0 && rest < minBlockMin) {
-            if (room >= remaining) len = remaining;
-            else if (len - (minBlockMin - rest) >= minBlockMin) len -= minBlockMin - rest;
+          // Fill the slot block by block, with a break between blocks.
+          let cursor = slot.start;
+          while (remaining > 0 && used < maxStudyMin && !(pass === 0 && placedToday > 0)) {
+            const room = Math.min(maxStudyMin - used, (slot.end - cursor) / MIN);
+            let len = Math.min(blockMin, remaining, room);
+            // Never leave a leftover shorter than a minimum block.
+            const rest = remaining - len;
+            if (rest > 0 && rest < minBlockMin) {
+              if (room >= remaining) len = remaining;
+              else if (len - (minBlockMin - rest) >= minBlockMin) len -= minBlockMin - rest;
+            }
+            if (len < Math.min(minBlockMin, remaining)) break;
+            const block = { kind: 'study', uid: a.uid, title: a.title, course: a.course, start: cursor, end: cursor + len * MIN };
+            blocks.push(block);
+            occupied.push(block);
+            remaining -= len; used += len; placedToday++;
+            cursor = block.end + breakMin * MIN;
           }
-          if (len < Math.min(minBlockMin, remaining)) continue;
-          const block = { kind: 'study', uid: a.uid, title: a.title, course: a.course, start: slot.start, end: slot.start + len * MIN };
-          blocks.push(block);
-          occupied.push(block);
-          remaining -= len; used += len; placedToday++;
+          if (remaining <= 0 || used >= maxStudyMin || (pass === 0 && placedToday > 0)) break;
         }
         usedPerDay.set(key, used);
       }

@@ -1,5 +1,5 @@
-const CACHE = 'wa2ty-v1';
-const SHELL = ['/', '/index.html', '/styles.css', '/manifest.webmanifest', '/js/app.js', '/js/store.js', '/js/util.js', '/js/ics.js', '/js/planner.js', '/js/mail.js', '/js/demo.js', '/icons/icon-192.png'];
+const CACHE = 'slate-v1';
+const SHELL = ['/', '/index.html', '/styles.css', '/manifest.webmanifest', '/js/app.js', '/js/store.js', '/js/util.js', '/js/ics.js', '/js/planner.js', '/js/mail.js', '/js/demo.js', '/js/exams.js', '/js/preset-exams.js', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -23,8 +23,8 @@ self.addEventListener('fetch', (e) => {
 
 self.addEventListener('push', (e) => {
   let data = {};
-  try { data = e.data.json(); } catch { data = { title: 'Wa2ty', body: e.data?.text() || '' }; }
-  e.waitUntil(self.registration.showNotification(data.title || 'Wa2ty', {
+  try { data = e.data.json(); } catch { data = { title: 'Slate', body: e.data?.text() || '' }; }
+  e.waitUntil(self.registration.showNotification(data.title || 'Slate', {
     body: data.body || '', tag: data.tag, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: data.url || '/' },
   }));
 });

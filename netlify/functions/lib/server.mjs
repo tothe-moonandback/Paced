@@ -2,7 +2,7 @@ import { getStore } from '@netlify/blobs';
 import webpush from 'web-push';
 import { parseICS } from '../../../public/js/ics.js';
 
-export const userStore = () => getStore('wa2ty-users');
+export const userStore = () => getStore('slate-users');
 
 const DEFAULT_HOSTS = ['e-learning.msa.edu.eg', 'outlook.office365.com', 'outlook.live.com', 'calendar.google.com'];
 
@@ -16,7 +16,7 @@ export function allowedFeed(raw) {
 
 export async function fetchFeed(url) {
   if (!allowedFeed(url)) throw new Error('This calendar host is not allowed. Add it to ALLOWED_FEED_HOSTS in Netlify.');
-  const res = await fetch(url, { headers: { 'User-Agent': 'Wa2ty/1.0 (+calendar sync)', Accept: 'text/calendar,*/*' }, redirect: 'follow' });
+  const res = await fetch(url, { headers: { 'User-Agent': 'Slate/1.0 (+calendar sync)', Accept: 'text/calendar,*/*' }, redirect: 'follow' });
   if (!res.ok) throw new Error(`Calendar link returned HTTP ${res.status}`);
   const text = await res.text();
   if (!text.includes('BEGIN:VCALENDAR')) throw new Error('That link did not return a calendar. Copy the URL again from Moodle (it may have expired).');
@@ -28,7 +28,7 @@ export function initPush() {
   if (pushReady) return true;
   const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env;
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return false;
-  webpush.setVapidDetails(VAPID_SUBJECT || 'mailto:wa2ty@example.com', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+  webpush.setVapidDetails(VAPID_SUBJECT || 'mailto:slate@example.com', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
   pushReady = true;
   return true;
 }

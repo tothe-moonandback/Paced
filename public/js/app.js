@@ -3,6 +3,8 @@ import { classOccurrences, planStudy } from './planner.js';
 import * as U from './util.js';
 import * as Mail from './mail.js';
 import { demoState } from './demo.js';
+import { parseExamTable } from './exams.js';
+import { PRESET_EXAMS } from './preset-exams.js';
 
 const { esc, DAY, MIN } = U;
 const $ = (s, r = document) => r.querySelector(s);
@@ -39,7 +41,7 @@ function feedItems() {
 }
 
 function allDeadlines() {
-  const list = [...feedItems().filter((e) => e.kind === 'deadline'), ...state.manual.map((m) => ({ ...m, kind: 'deadline', source: 'manual' }))];
+  const list = [...feedItems().filter((e) => e.kind === 'deadline'), ...state.manual.map((m) => ({ ...m, kind: 'deadline', source: 'manual' })), ...state.exams.map(examAsDeadline)];
   const seen = new Set();
   const out = [];
   for (const d of list) {
@@ -47,9 +49,13 @@ function allDeadlines() {
     seen.add(d.uid);
     const st = state.status[d.uid] || {};
     if (st.hidden) continue;
-    out.push({ ...d, done: !!st.done, estimateMin: st.estimateMin ?? state.settings.defaultEstimate, loggedMin: st.loggedMin || 0 });
+    out.push({ ...d, notBefore: d.kind === 'exam' ? d.due - (state.settings.examWindowDays ?? 7) * DAY : undefined, done: !!st.done, estimateMin: st.estimateMin ?? (d.kind === 'exam' ? state.settings.examPrep : state.settings.defaultEstimate), loggedMin: st.loggedMin || 0 });
   }
   return out.sort((a, b) => a.due - b.due);
+}
+
+function examAsDeadline(x) {
+  return { uid: 'exam-' + x.id, id: x.id, kind: 'exam', title: `${x.name || x.code} exam`, course: x.code, due: x.start, end: x.end, room: x.room, source: 'exam' };
 }
 
 function calendarEvents() {
@@ -61,14 +67,15 @@ function plan() {
   if (planCache) return planCache;
   const now = Date.now();
   const from = U.startOfDay(now).getTime();
-  const to = from + 15 * DAY;
+  const to = from + 41 * DAY;
   const busy = [
     ...classOccurrences(state.classes, from, to),
     ...state.events,
+    ...state.exams,
     ...calendarEvents().filter((e) => !e.allDay),
     ...state.tasks.filter((t) => t.start && !t.done).map((t) => ({ start: t.start, end: t.start + (t.durationMin || 30) * MIN })),
   ];
-  planCache = planStudy({ now, assignments: allDeadlines(), busy, settings: state.settings });
+  planCache = planStudy({ now, assignments: allDeadlines(), busy, settings: state.settings, horizonDays: 40 });
   return planCache;
 }
 
@@ -81,7 +88,8 @@ function dayItems(dayMs) {
     ...calendarEvents().filter((e) => inDay(e.start, e.end)).map((e) => ({ kind: 'event', uid: e.uid, title: e.title, sub: e.course, start: e.start, end: e.end, allDay: e.allDay })),
     ...state.tasks.filter((t) => t.start && inDay(t.start)).map((t) => ({ kind: 'task', id: t.id, title: t.title, start: t.start, end: t.start + (t.durationMin || 30) * MIN, done: t.done })),
     ...plan().blocks.filter((b) => inDay(b.start, b.end)),
-    ...allDeadlines().filter((d) => !d.done && inDay(d.due)).map((d) => ({ kind: 'deadline', uid: d.uid, title: d.title, sub: d.course, start: d.due, end: d.due })),
+    ...state.exams.filter((x) => inDay(x.start, x.end)).map((x) => ({ kind: 'exam', id: x.id, title: x.name || x.code, sub: [x.code, x.room].filter(Boolean).join(', '), start: x.start, end: x.end })),
+    ...allDeadlines().filter((d) => d.kind === 'deadline' && !d.done && inDay(d.due)).map((d) => ({ kind: 'deadline', uid: d.uid, title: d.title, sub: d.course, start: d.due, end: d.due })),
   ];
   return items.sort((a, b) => a.start - b.start || (a.kind === 'deadline') - (b.kind === 'deadline'));
 }
@@ -110,10 +118,10 @@ function renderToday() {
     const urgent = next.due - now < DAY;
     hero = `
       <section class="hero ${urgent ? 'is-urgent' : ''}" data-action="open-deadline" data-uid="${esc(next.uid)}">
-        <p class="hero-label">Next deadline in</p>
+        <p class="hero-label">Next ${next.kind === 'exam' ? 'exam' : 'deadline'} in</p>
         <p class="countdown">${U.span(next.due - now)}</p>
         <h2 class="hero-title">${esc(next.title)}</h2>
-        <p class="hero-meta">${next.course ? `<span class="course">${esc(next.course)}</span>` : ''}<span>Due ${U.fmtDue(next.due)}</span>${planned ? `<span>${U.fmtDuration(planned)} of study planned</span>` : ''}</p>
+        <p class="hero-meta">${next.course ? `<span class="course">${esc(next.course)}</span>` : ''}<span>${next.kind === 'exam' ? 'Starts' : 'Due'} ${U.fmtDue(next.due)}</span>${planned ? `<span>${U.fmtDuration(planned)} of ${next.kind === 'exam' ? 'revision' : 'study'} planned</span>` : ''}</p>
       </section>`;
   } else {
     hero = `
@@ -130,8 +138,9 @@ function renderToday() {
   for (const w of p.warnings.slice(0, 2)) {
     alerts.push(`<div class="alert" data-action="open-deadline" data-uid="${esc(w.uid)}">Not enough free time before <b>${esc(w.title)}</b>. ${U.fmtDuration(w.remainingMin)} still unplanned.</div>`);
   }
+  if (presetAvailable()) alerts.push(presetBanner());
   if (isIOS() && !isStandalone()) {
-    alerts.push('<div class="alert is-info">To get notifications on iPhone, tap Share then <b>Add to Home Screen</b>, and open Wa2ty from there.</div>');
+    alerts.push('<div class="alert is-info">To get notifications on iPhone, tap Share then <b>Add to Home Screen</b>, and open Slate from there.</div>');
   }
   const feedErr = state.feeds.find((f) => f.error);
   if (feedErr) alerts.push(`<a class="alert is-bad" href="#settings">Couldn't read "${esc(feedErr.name)}": ${esc(feedErr.error)}</a>`);
@@ -198,7 +207,7 @@ function nowLine(now) {
   return `<div class="now-line" aria-label="Now"><time>${U.fmtTime(now)}</time></div>`;
 }
 
-const KIND_LABEL = { class: 'Class', study: 'Study', deadline: 'Due', event: 'Event', task: 'Task' };
+const KIND_LABEL = { class: 'Class', study: 'Study', deadline: 'Due', event: 'Event', task: 'Task', exam: 'Exam' };
 
 function row(it, now) {
   const past = it.end < now && it.kind !== 'deadline';
@@ -216,6 +225,8 @@ function row(it, now) {
     open = `data-action="open-deadline" data-uid="${esc(it.uid)}"`;
   } else if (it.kind === 'task') {
     action = `<button class="tick" data-action="toggle-task" data-id="${it.id}" aria-label="Mark done">${it.done ? I.check : ''}</button>`;
+  } else if (it.kind === 'exam') {
+    open = `data-action="edit-exam" data-id="${it.id}"`;
   } else if (it.kind === 'class') {
     open = `data-action="edit-class" data-id="${it.id}"`;
   } else if (it.kind === 'event' && it.manual) {
@@ -226,7 +237,7 @@ function row(it, now) {
       ${timeCol}
       <div class="card" ${open}>
         <span class="kind">${KIND_LABEL[it.kind]}</span>
-        <b>${it.kind === 'study' ? 'Work on ' : ''}${esc(it.title)}</b>
+        <b>${it.kind === 'study' ? (String(it.uid).startsWith('exam-') ? 'Revise for ' : 'Work on ') : ''}${esc(it.title)}</b>
         ${sub ? `<span class="sub">${sub}</span>` : ''}
       </div>
       ${action}
@@ -273,7 +284,7 @@ function deadlineCard(d, now) {
       <button class="tick" data-action="toggle-done" data-uid="${esc(d.uid)}" aria-label="${d.done ? 'Mark not done' : 'Mark done'}">${d.done ? I.check : ''}</button>
       <div class="dl-main" data-action="open-deadline" data-uid="${esc(d.uid)}">
         <h4>${esc(d.title)}</h4>
-        <p>${d.course ? `<span class="course">${esc(d.course)}</span>` : ''}${U.fmtDue(d.due, now)}</p>
+        <p>${d.kind === 'exam' ? '<span class="tag">Exam</span>' : ''}${d.course ? `<span class="course">${esc(d.course)}</span>` : ''}${U.fmtDue(d.due, now)}</p>
         ${!d.done && d.loggedMin ? `<div class="bar" title="${pct}% of estimate"><i style="width:${pct}%"></i></div>` : ''}
       </div>
       <div class="dl-left">${d.done ? '' : left <= 0 ? `<b>late</b><span>${U.span(left)}</span>` : `<b>${U.span(left)}</b><span>left</span>`}</div>
@@ -302,12 +313,42 @@ function renderWeek() {
   return `
     <header class="top"><div><h1>Week</h1><p class="muted small">Your timetable repeats every week.</p></div></header>
     <div class="week">${days}</div>
+    ${examSection()}
     <section class="block-section">
       <h3 class="section-title">One-off events<span>${upcoming.length}</span></h3>
       ${upcoming.length ? upcoming.map((e) => `
         <button class="event-row" data-action="edit-event" data-id="${e.id}">
           <b>${esc(e.title)}</b><span>${U.fmtDate(e.start)}, ${U.fmtTime(e.start)} to ${U.fmtTime(e.end)}${e.location ? `, ${esc(e.location)}` : ''}</span>
         </button>`).join('') : '<p class="muted small">Quizzes, exams, meetings. Add them with the + button.</p>'}
+    </section>`;
+}
+
+function presetAvailable() {
+  return !state.exams.length && !state.dismissed.includes(PRESET_EXAMS.id) && parseExamTable(PRESET_EXAMS.text).some((x) => new Date(`${x.date}T${x.end}`).getTime() > Date.now());
+}
+
+function presetBanner() {
+  const n = parseExamTable(PRESET_EXAMS.text).length;
+  return `<div class="alert is-info">Add your ${PRESET_EXAMS.label} (${n} exams) so Slate plans revision for them?
+    <div class="btn-row"><button class="pill" data-action="add-preset">Add exams</button><button class="link-btn" data-action="dismiss-preset">Not now</button></div></div>`;
+}
+
+function examSection() {
+  const now = Date.now();
+  const list = [...state.exams].sort((a, b) => a.start - b.start);
+  return `
+    <section class="block-section">
+      <h3 class="section-title">Exams<span>${list.filter((x) => x.end > now).length} left</span></h3>
+      ${presetAvailable() ? presetBanner() : ''}
+      ${list.map((x) => `
+        <button class="event-row k-exam ${x.end < now ? 'is-past' : ''}" data-action="edit-exam" data-id="${x.id}">
+          <b>${esc(x.name || x.code)}</b>
+          <span>${esc(x.code)}, ${U.fmtDate(x.start)}, ${U.fmtTime(x.start)} to ${U.fmtTime(x.end)}${x.room ? `, ${esc(x.room)}` : ''}${x.end > now ? `, in ${U.span(x.start - now)}` : ''}</span>
+        </button>`).join('')}
+      <div class="btn-row">
+        <button class="btn btn-ghost" data-action="import-exams">Paste exam table</button>
+        <button class="btn btn-ghost" data-action="add-type" data-t="exam">Add one exam</button>
+      </div>
     </section>`;
 }
 
@@ -329,7 +370,7 @@ function renderMail() {
     return `${head}
       <div class="empty left">
         <p>See your university inbox next to your deadlines.</p>
-        <p class="muted">You sign in on Microsoft's page, so Wa2ty never sees your password. It only asks to <b>read</b> mail. It cannot send, delete or move anything.</p>
+        <p class="muted">You sign in on Microsoft's page, so Slate never sees your password. It only asks to <b>read</b> mail. It cannot send, delete or move anything.</p>
         <button class="btn" data-action="mail-signin">Sign in with Microsoft</button>
         ${ui.mailError ? `<p class="error">${esc(ui.mailError)}</p>` : ''}
       </div>`;
@@ -372,7 +413,7 @@ function renderSettings() {
 
     <section class="block-section">
       <h3 class="section-title">Notifications</h3>
-      ${!pushSupported ? `<p class="muted small">${isIOS() ? 'Open Wa2ty from your Home Screen to turn on notifications (Share, then Add to Home Screen).' : 'This browser does not support push notifications.'}</p>` : state.push.enabled ? `
+      ${!pushSupported ? `<p class="muted small">${isIOS() ? 'Open Slate from your Home Screen to turn on notifications (Share, then Add to Home Screen).' : 'This browser does not support push notifications.'}</p>` : state.push.enabled ? `
         <div class="setting-row"><div><b>On</b><span class="muted small">New deadlines, reminders and a morning summary.</span></div><button class="pill" data-action="test-push">Send test</button></div>
         <label class="field"><span>Remind me before a deadline</span>
           <div class="chips">${[10080, 4320, 1440, 360, 180, 60].map((m) => `<button class="chip ${s.reminders.includes(m) ? 'is-on' : ''}" data-action="toggle-reminder" data-m="${m}">${remLabel(m)}</button>`).join('')}</div>
@@ -387,13 +428,15 @@ function renderSettings() {
 
     <section class="block-section">
       <h3 class="section-title">Study planner</h3>
-      <p class="muted small">Wa2ty puts study blocks into your free time before each deadline, earliest deadline first.</p>
+      <p class="muted small">Slate puts study blocks into your free time before each deadline, earliest deadline first.</p>
       <div class="grid2">
         <label class="field"><span>Day starts</span><input type="time" data-setting="dayStart" value="${s.dayStart}"></label>
         <label class="field"><span>Day ends</span><input type="time" data-setting="dayEnd" value="${s.dayEnd}"></label>
         <label class="field"><span>Block length</span><select data-setting="blockMin">${[30, 45, 60, 90, 120].map((v) => `<option value="${v}" ${s.blockMin == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select></label>
         <label class="field"><span>Max study a day</span><select data-setting="maxStudyMin">${[120, 180, 240, 300, 360, 480].map((v) => `<option value="${v}" ${s.maxStudyMin == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select></label>
         <label class="field"><span>Default effort per task</span><select data-setting="defaultEstimate">${[60, 90, 120, 180, 240, 360].map((v) => `<option value="${v}" ${s.defaultEstimate == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select></label>
+        <label class="field"><span>Revision per exam</span><select data-setting="examPrep">${[240, 360, 480, 600, 900, 1200].map((v) => `<option value="${v}" ${s.examPrep == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select></label>
+        <label class="field"><span>Start revising</span><select data-setting="examWindowDays">${[3, 5, 7, 10, 14].map((v) => `<option value="${v}" ${s.examWindowDays == v ? 'selected' : ''}>${v} days before</option>`).join('')}</select></label>
         <label class="field"><span>Finish before due</span><select data-setting="bufferMin">${[0, 60, 180, 720, 1440].map((v) => `<option value="${v}" ${s.bufferMin == v ? 'selected' : ''}>${v ? U.fmtDuration(v) : 'Right up to it'}</option>`).join('')}</select></label>
       </div>
     </section>
@@ -411,7 +454,7 @@ function renderSettings() {
       </div>
       <input type="file" id="import-file" accept="application/json" hidden>
     </section>
-    <p class="muted small center">Wa2ty 1.0</p>`;
+    <p class="muted small center">Slate 1.0</p>`;
 }
 
 const ROUTES = { today: renderToday, deadlines: renderDeadlines, week: renderWeek, mail: renderMail, settings: renderSettings };
@@ -476,7 +519,7 @@ function deadlineForm(d = {}) {
         <button class="btn" type="submit">${editing ? 'Save' : 'Add deadline'}</button>
         ${editing ? `<button class="btn btn-ghost" type="button" data-action="toggle-done" data-uid="${esc(d.uid)}">${d.done ? 'Mark not done' : 'Mark done'}</button>` : ''}
       </div>
-      ${editing ? `<button class="link-btn danger" type="button" data-action="${isFeed ? 'hide-deadline' : 'del-deadline'}" data-uid="${esc(d.uid)}">${isFeed ? 'Hide from Wa2ty' : 'Delete'}</button>` : ''}
+      ${editing ? `<button class="link-btn danger" type="button" data-action="${isFeed ? 'hide-deadline' : 'del-deadline'}" data-uid="${esc(d.uid)}">${isFeed ? 'Hide from Slate' : 'Delete'}</button>` : ''}
     </form>`);
 }
 
@@ -515,6 +558,50 @@ function eventForm(e = {}) {
     </form>`);
 }
 
+function examForm(x = {}) {
+  const start = x.start || U.atMinutes(U.addDays(Date.now(), 7), 8 * 60 + 45).getTime();
+  const uid = x.id ? 'exam-' + x.id : null;
+  const est = (uid && state.status[uid]?.estimateMin) ?? state.settings.examPrep;
+  openSheet(x.id ? 'Edit exam' : 'New exam', `
+    <form data-form="exam">
+      <input type="hidden" name="id" value="${esc(x.id || '')}">
+      <div class="grid2">
+        ${field('Course code', `<input name="code" required maxlength="20" value="${esc(x.code || '')}" placeholder="MTH100">`)}
+        ${field('Room', `<input name="room" maxlength="40" value="${esc(x.room || '')}" placeholder="Hall C">`)}
+      </div>
+      ${field('Course name', `<input name="name" maxlength="80" value="${esc(x.name || '')}" placeholder="Calculus">`)}
+      <div class="grid2">
+        ${field('Starts', `<input name="start" type="datetime-local" required value="${U.toLocalInput(start)}">`)}
+        ${field('Ends', `<input name="end" type="datetime-local" required value="${U.toLocalInput(x.end || start + 3 * 60 * MIN)}">`)}
+      </div>
+      ${field('Revision you need', `<select name="estimate">${[120, 240, 360, 480, 600, 900, 1200, 1800].map((v) => `<option value="${v}" ${est == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select>`)}
+      <button class="btn" type="submit">${x.id ? 'Save' : 'Add exam'}</button>
+      ${x.id ? `<button class="link-btn danger" type="button" data-action="del-exam" data-id="${x.id}">Delete exam</button>` : ''}
+    </form>`);
+}
+
+function examImportForm() {
+  openSheet('Paste exam table', `
+    <form data-form="exam-import">
+      <p class="muted small">On Student Zone, select the whole exam table, copy it, and paste it here. Each row needs a date, a course code and a start time.</p>
+      <label class="field"><span>Exam table</span><textarea name="text" rows="8" required placeholder="Monday, 28 Dec, 2026   ENG_101   English for academic purposes   12:15   15:15"></textarea></label>
+      <button class="btn" type="submit">Add exams</button>
+    </form>`);
+}
+
+function importExams(text) {
+  const rows = parseExamTable(text);
+  let added = 0;
+  for (const r of rows) {
+    const start = new Date(`${r.date}T${r.start}`).getTime();
+    const end = new Date(`${r.date}T${r.end}`).getTime();
+    if (state.exams.some((x) => x.code === r.code && x.start === start)) continue;
+    state.exams.push({ id: U.newId(), code: r.code, name: r.name, room: '', start, end });
+    added++;
+  }
+  return { found: rows.length, added };
+}
+
 function taskForm() {
   openSheet('New task', `
     <form data-form="task">
@@ -536,7 +623,7 @@ function feedForm() {
       </ol>
       ${field('Calendar link', '<input name="url" type="url" required placeholder="https://e-learning.msa.edu.eg/calendar/export_execute.php?...">')}
       ${field('Name', '<input name="name" maxlength="40" value="Moodle">')}
-      <p class="muted small">This link only lets Wa2ty read your Moodle calendar. No password is stored. Keep it private like a password anyway.</p>
+      <p class="muted small">This link only lets Slate read your Moodle calendar. No password is stored. Keep it private like a password anyway.</p>
       <button class="btn" type="submit">Connect</button>
     </form>`);
 }
@@ -547,6 +634,7 @@ function addChooser() {
       <button data-action="add-type" data-t="deadline"><span class="sw k-deadline"></span><b>Deadline</b><span>Assignment, report, project</span></button>
       <button data-action="add-type" data-t="event"><span class="sw k-event"></span><b>Event</b><span>Quiz, exam, meeting</span></button>
       <button data-action="add-type" data-t="class"><span class="sw k-class"></span><b>Class</b><span>Repeats every week</span></button>
+      <button data-action="add-type" data-t="exam"><span class="sw k-exam"></span><b>Exam</b><span>Midterm or final</span></button>
       <button data-action="add-type" data-t="task"><span class="sw k-task"></span><b>Task</b><span>A quick to-do</span></button>
     </div>`);
 }
@@ -588,7 +676,7 @@ async function serverSync(extra = {}) {
     subscription: state.push.subscription,
     feeds: state.feeds.map((f) => f.url),
     done: Object.entries(state.status).filter(([, s]) => s.done || s.hidden).map(([uid]) => uid),
-    manual: state.manual.map(({ uid, title, course, due }) => ({ uid, title, course, due })),
+    manual: [...state.manual, ...state.exams.map(examAsDeadline)].map(({ uid, title, course, due }) => ({ uid, title, course, due })),
     settings: { reminders: state.settings.reminders, digestHour: state.settings.digestHour },
     ...extra,
   };
@@ -606,7 +694,7 @@ async function enablePush() {
   try {
     if (!config.publicKey) throw new Error('Notifications are not set up on the server yet (VAPID keys missing).');
     const perm = await Notification.requestPermission();
-    if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them in iPhone Settings, Notifications, Wa2ty.');
+    if (perm !== 'granted') throw new Error('Notifications are blocked. Allow them in iPhone Settings, Notifications, Slate.');
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(config.publicKey) });
     state.push = { enabled: true, subscription: sub.toJSON() };
@@ -640,10 +728,21 @@ const actions = {
   'close-sheet': closeSheet,
   refresh: () => refreshFeeds(true),
   add: addChooser,
-  'add-type': ({ t }) => ({ deadline: () => deadlineForm(), event: () => eventForm(), class: () => classForm(), task: taskForm })[t](),
+  'add-type': ({ t }) => ({ deadline: () => deadlineForm(), event: () => eventForm(), class: () => classForm(), task: taskForm, exam: () => examForm() })[t](),
   'select-day': ({ day }) => { ui.day = Number(day); render(); },
   filter: ({ v }) => { ui.filter = v; render(); },
-  'open-deadline': ({ uid }) => { const d = findDeadline(uid); if (d) deadlineForm(d); },
+  'open-deadline': ({ uid }) => {
+    if (uid.startsWith('exam-')) { const x = state.exams.find((e) => 'exam-' + e.id === uid); if (x) examForm(x); return; }
+    const d = findDeadline(uid); if (d) deadlineForm(d);
+  },
+  'edit-exam': ({ id }) => { const x = state.exams.find((e) => e.id === id); if (x) examForm(x); },
+  'del-exam': ({ id }) => { state.exams = state.exams.filter((e) => e.id !== id); delete state.status['exam-' + id]; closeSheet(); save(); toast('Exam deleted'); },
+  'import-exams': examImportForm,
+  'add-preset': () => {
+    const { added } = importExams(PRESET_EXAMS.text);
+    save(); toast(`${added} exams added`);
+  },
+  'dismiss-preset': () => { state.dismissed.push(PRESET_EXAMS.id); save(); },
   'toggle-done': ({ uid }) => {
     const done = !state.status[uid]?.done;
     setStatus(uid, { done });
@@ -667,7 +766,7 @@ const actions = {
   'del-event': ({ id }) => { state.events = state.events.filter((e) => e.id !== id); closeSheet(); save(); toast('Event deleted'); },
   'add-feed': feedForm,
   'del-feed': ({ id }) => {
-    if (!confirm('Remove this calendar? Its deadlines disappear from Wa2ty.')) return;
+    if (!confirm('Remove this calendar? Its deadlines disappear from Slate.')) return;
     state.feeds = state.feeds.filter((f) => f.id !== id);
     delete state.feedEvents[id];
     save();
@@ -695,7 +794,7 @@ const actions = {
   },
   export: () => {
     const blob = new Blob([JSON.stringify({ ...state, mail: undefined }, null, 2)], { type: 'application/json' });
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `wa2ty-backup-${new Date().toISOString().slice(0, 10)}.json` });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `slate-backup-${new Date().toISOString().slice(0, 10)}.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   },
@@ -707,7 +806,7 @@ const actions = {
     toast('Sample data loaded');
   },
   reset: () => {
-    if (!confirm('Erase all Wa2ty data on this phone? This cannot be undone.')) return;
+    if (!confirm('Erase all Slate data on this phone? This cannot be undone.')) return;
     if (state.push.enabled) serverSync({ delete: true }).catch(() => {});
     resetState();
     toast('Erased');
@@ -750,6 +849,20 @@ const forms = {
     if (i >= 0) state.events[i] = e; else state.events.push(e);
     closeSheet(); save(); toast(i >= 0 ? 'Saved' : 'Event added');
   },
+  exam: (f) => {
+    const x = { id: f.get('id') || U.newId(), code: f.get('code').trim().toUpperCase().replace(/X$/, 'x'), name: f.get('name').trim(), room: f.get('room').trim(), start: U.fromLocalInput(f.get('start')), end: U.fromLocalInput(f.get('end')) };
+    if (x.end <= x.start) return toast('End must be after start');
+    const i = state.exams.findIndex((e) => e.id === x.id);
+    if (i >= 0) state.exams[i] = x; else state.exams.push(x);
+    setStatus('exam-' + x.id, { estimateMin: Number(f.get('estimate')) });
+    closeSheet(); save(); toast(i >= 0 ? 'Saved' : 'Exam added');
+  },
+  'exam-import': (f) => {
+    const { found, added } = importExams(f.get('text'));
+    if (!found) return toast("Couldn't find any exams in that text. Each row needs a date like 28 Dec 2026, a course code and a time.");
+    closeSheet(); save();
+    toast(added ? `${added} exam${added > 1 ? 's' : ''} added` : 'Those exams are already in');
+  },
   task: (f) => {
     state.tasks.push({ id: U.newId(), title: f.get('title').trim(), start: U.fromLocalInput(f.get('start')), durationMin: Number(f.get('durationMin')), done: false });
     closeSheet(); save(); toast('Task added');
@@ -791,7 +904,7 @@ document.addEventListener('change', (e) => {
         if (data.version !== 1) throw new Error();
         replaceState({ ...data, deviceId: state.deviceId, push: state.push });
         toast('Backup restored');
-      } catch { toast("That file isn't a Wa2ty backup"); }
+      } catch { toast("That file isn't a Slate backup"); }
     });
     return;
   }

@@ -1,4 +1,4 @@
-/* Wa2ty
+/* Slate
    Palette: cool paper + deep ink, one colour per kind of thing in your day.
    Type: Bricolage Grotesque for numbers and headings, Instrument Sans for the rest. */
 
@@ -176,6 +176,13 @@ code { font-size: .9em; background: var(--sunk); padding: 1px 5px; border-radius
 .k-deadline { --k: var(--urgent); }
 .k-event { --k: var(--event); }
 .k-task { --k: var(--task); }
+.k-exam { --k: var(--due); }
+.row.k-exam .card { background: color-mix(in srgb, var(--due) 12%, var(--surface)); border-left-width: 6px; }
+.event-row.k-exam { border-left-color: var(--due); }
+.event-row.is-past { opacity: .5; }
+.tag { font-size: 12px; font-weight: 700; color: var(--due); background: color-mix(in srgb, var(--due) 14%, transparent); padding: 1px 7px; border-radius: 6px; }
+.alert .btn-row { margin-top: 8px; align-items: center; }
+.field textarea { width: 100%; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 15px; resize: vertical; }
 .row.k-study .card { background: color-mix(in srgb, var(--study) 8%, var(--surface)); border-style: dashed; border-left-style: solid; }
 .row.k-deadline .card { background: color-mix(in srgb, var(--urgent) 8%, var(--surface)); }
 
