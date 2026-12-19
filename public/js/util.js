@@ -10,7 +10,18 @@ export function addDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n
 export function atMinutes(day, mins) { const x = startOfDay(day); x.setMinutes(mins); return x; }
 export const sameDay = (a, b) => startOfDay(a).getTime() === startOfDay(b).getTime();
 
-export const fmtTime = (d) => new Date(d).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+/** Always 12-hour: "9 AM", "2:30 PM". */
+export function fmtTime(d) {
+  const x = new Date(d);
+  const h = x.getHours(), m = x.getMinutes();
+  return `${((h + 11) % 12) + 1}${m ? ':' + pad(m) : ''} ${h < 12 ? 'AM' : 'PM'}`;
+}
+/** "8:45 to 11:45 AM", "11 AM to 1 PM" */
+export function fmtRange(a, b) {
+  const s = fmtTime(a), e = fmtTime(b);
+  return s.slice(-2) === e.slice(-2) ? `${s.slice(0, -3)} to ${e}` : `${s} to ${e}`;
+}
+export const toDateInput = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 export const fmtDate = (d) => new Date(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 export const fmtLongDate = (d) => new Date(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 

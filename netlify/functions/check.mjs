@@ -1,8 +1,11 @@
 import { userStore, initPush, sendPush, fetchFeed } from './lib/server.mjs';
 import { processUser } from './lib/notify.mjs';
+import { accessTokenFor, inbox } from './lib/msgraph.mjs';
 
-// Runs every hour: pulls each saved calendar, sends new-deadline alerts,
-// reminders and the morning digest.
+const fetchMail = async (u, since) => inbox(await accessTokenFor(u), { top: 25, since });
+
+// Runs every hour: pulls each saved calendar and the inbox (if connected),
+// sends new-deadline alerts, coursework email alerts, reminders and the morning digest.
 export default async () => {
   if (!initPush()) { console.error('VAPID keys missing'); return; }
   const store = userStore();
@@ -12,7 +15,7 @@ export default async () => {
     const u = await store.get(key, { type: 'json' });
     if (!u?.subscription) continue;
     try {
-      const sent = await processUser(u, { now, fetchFeed, send: sendPush });
+      const sent = await processUser(u, { now, fetchFeed, fetchMail, send: sendPush });
       u.lastCheck = now;
       await store.setJSON(key, u);
       if (sent.length) console.log(`${key}: sent ${sent.length}`);

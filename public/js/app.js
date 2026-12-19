@@ -10,7 +10,7 @@ const { esc, DAY, MIN } = U;
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 
-let config = { publicKey: null, msClientId: null };
+let config = { publicKey: null, mail: false };
 const ui = {
   day: U.startOfDay(Date.now()).getTime(),
   filter: 'upcoming',
@@ -117,9 +117,9 @@ function renderToday() {
     const planned = p.blocks.filter((b) => b.uid === next.uid).reduce((s, b) => s + (b.end - b.start) / MIN, 0);
     const urgent = next.due - now < DAY;
     hero = `
-      <section class="hero ${urgent ? 'is-urgent' : ''}" data-action="open-deadline" data-uid="${esc(next.uid)}">
+      <section class="hero ${urgent ? 'is-urgent' : ''} ${next.kind === 'exam' ? 'is-exam' : ''}" data-action="open-deadline" data-uid="${esc(next.uid)}">
         <p class="hero-label">Next ${next.kind === 'exam' ? 'exam' : 'deadline'} in</p>
-        <p class="countdown">${U.span(next.due - now)}</p>
+        <p class="countdown">${bigSpan(next.due - now)}</p>
         <h2 class="hero-title">${esc(next.title)}</h2>
         <p class="hero-meta">${next.course ? `<span class="course">${esc(next.course)}</span>` : ''}<span>${next.kind === 'exam' ? 'Starts' : 'Due'} ${U.fmtDue(next.due)}</span>${planned ? `<span>${U.fmtDuration(planned)} of ${next.kind === 'exam' ? 'revision' : 'study'} planned</span>` : ''}</p>
       </section>`;
@@ -138,6 +138,8 @@ function renderToday() {
   for (const w of p.warnings.slice(0, 2)) {
     alerts.push(`<div class="alert" data-action="open-deadline" data-uid="${esc(w.uid)}">Not enough free time before <b>${esc(w.title)}</b>. ${U.fmtDuration(w.remainingMin)} still unplanned.</div>`);
   }
+  const freshMail = (state.mail.items || []).filter((x) => x.school && x.unread && x.received > now - 3 * DAY);
+  if (freshMail.length) alerts.push(`<a class="alert is-mail" href="#mail"><b>${freshMail.length === 1 ? '1 coursework email' : `${freshMail.length} coursework emails`}</b> you haven't read: ${esc(freshMail[0].subject)}${freshMail.length > 1 ? ' and more' : ''}</a>`);
   if (presetAvailable()) alerts.push(presetBanner());
   if (isIOS() && !isStandalone()) {
     alerts.push('<div class="alert is-info">To get notifications on iPhone, tap Share then <b>Add to Home Screen</b>, and open Slate from there.</div>');
@@ -190,13 +192,21 @@ function renderToday() {
         <p class="eyebrow">${greeting}</p>
         <h1>${new Date(now).toLocaleDateString('en-GB', { weekday: 'long' })}<span>${new Date(now).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</span></h1>
       </div>
-      ${refreshButton()}
+      <div class="top-actions">${refreshButton()}<a class="icon-btn" href="#settings" aria-label="Settings">${I.settings}</a></div>
     </header>
     ${hero}
     ${alerts.length ? `<div class="alerts">${alerts.join('')}</div>` : ''}
     <nav class="strip" aria-label="Pick a day">${strip}</nav>
     <section class="timeline" aria-label="Schedule">${rows}</section>
     ${taskList}`;
+}
+
+/** "8d 19h" as scoreboard digits with small units. */
+function bigSpan(ms) {
+  return U.span(ms).split(' ').map((part) => {
+    const [, n, u] = /^(\d+)(\D+)$/.exec(part) || [, part, ''];
+    return `<span class="n">${n}</span><span class="u">${u}</span>`;
+  }).join('');
 }
 
 function refreshButton() {
@@ -303,7 +313,7 @@ function renderWeek() {
         <header><h3>${DAY_NAMES[d]}</h3><button class="link-btn" data-action="add-class" data-day="${d}">Add class</button></header>
         ${cls.length ? cls.map((c) => `
           <button class="class-chip" data-action="edit-class" data-id="${c.id}">
-            <time>${fmtHM(c.start)} to ${fmtHM(c.end)}</time>
+            <time>${U.fmtRange(hmDate(c.start), hmDate(c.end))}</time>
             <b>${esc(c.course)}</b>
             <span>${esc([c.type, c.room].filter(Boolean).join(', '))}</span>
           </button>`).join('') : '<p class="muted small">No classes</p>'}
@@ -318,7 +328,7 @@ function renderWeek() {
       <h3 class="section-title">One-off events<span>${upcoming.length}</span></h3>
       ${upcoming.length ? upcoming.map((e) => `
         <button class="event-row" data-action="edit-event" data-id="${e.id}">
-          <b>${esc(e.title)}</b><span>${U.fmtDate(e.start)}, ${U.fmtTime(e.start)} to ${U.fmtTime(e.end)}${e.location ? `, ${esc(e.location)}` : ''}</span>
+          <b>${esc(e.title)}</b><span>${U.fmtDate(e.start)}, ${U.fmtRange(e.start, e.end)}${e.location ? `, ${esc(e.location)}` : ''}</span>
         </button>`).join('') : '<p class="muted small">Quizzes, exams, meetings. Add them with the + button.</p>'}
     </section>`;
 }
@@ -343,7 +353,7 @@ function examSection() {
       ${list.map((x) => `
         <button class="event-row k-exam ${x.end < now ? 'is-past' : ''}" data-action="edit-exam" data-id="${x.id}">
           <b>${esc(x.name || x.code)}</b>
-          <span>${esc(x.code)}, ${U.fmtDate(x.start)}, ${U.fmtTime(x.start)} to ${U.fmtTime(x.end)}${x.room ? `, ${esc(x.room)}` : ''}${x.end > now ? `, in ${U.span(x.start - now)}` : ''}</span>
+          <span>${esc(x.code)}, ${U.fmtDate(x.start)}, ${U.fmtRange(x.start, x.end)}${x.room ? `, ${esc(x.room)}` : ''}${x.end > now ? `, in ${U.span(x.start - now)}` : ''}</span>
         </button>`).join('')}
       <div class="btn-row">
         <button class="btn btn-ghost" data-action="import-exams">Paste exam table</button>
@@ -352,46 +362,51 @@ function examSection() {
     </section>`;
 }
 
-function fmtHM(s) {
-  const d = new Date(); d.setHours(...s.split(':').map(Number), 0, 0);
-  return U.fmtTime(d);
+function hourOptions(from, to, current) {
+  const out = [];
+  for (let m = from; m <= to; m += 30) out.push(`<option value="${hhmm(m)}" ${hhmm(m) === current ? 'selected' : ''}>${fmtHM(hhmm(m))}</option>`);
+  return out.join('');
 }
 
+function hmDate(s) { const d = new Date(); d.setHours(...s.split(':').map(Number), 0, 0); return d; }
+const fmtHM = (s) => U.fmtTime(hmDate(s));
+
 function renderMail() {
-  const head = `<header class="top"><div><h1>Uni mail</h1><p class="muted small">${Mail.isSignedIn() ? esc(Mail.account()?.email || 'Connected') : 'Read-only'}</p></div>${Mail.isSignedIn() ? `<button class="icon-btn ${ui.mailBusy ? 'is-spinning' : ''}" data-action="mail-refresh" aria-label="Refresh mail">${I.refresh}</button>` : ''}</header>`;
-  if (!config.msClientId) {
+  const m = state.mail;
+  const head = `<header class="top"><div><h1>Uni mail</h1><p class="muted small">${m.connected ? esc(m.account?.email || 'Connected') : 'Read-only'}</p></div>${m.connected ? `<button class="icon-btn ${ui.mailBusy ? 'is-spinning' : ''}" data-action="mail-refresh" aria-label="Refresh mail">${I.refresh}</button>` : ''}</header>`;
+  if (!config.mail) {
     return `${head}
       <div class="empty left">
-        <p>Mail isn't set up on this site yet.</p>
-        <p class="muted">It needs a free Microsoft app registration (about 5 minutes). The steps are in the README, under "Connect university mail". Once <code>MS_CLIENT_ID</code> is added in Netlify, a sign-in button shows up here.</p>
+        <p>Mail isn't switched on for this site yet.</p>
+        <p class="muted">It needs a free Microsoft app registration (about 10 minutes). The steps are in the README under "Connect university mail". Once <code>MS_CLIENT_ID</code> and <code>MS_CLIENT_SECRET</code> are added in Netlify, a sign-in button shows up here.</p>
       </div>`;
   }
-  if (!Mail.isSignedIn()) {
+  if (!m.connected) {
     return `${head}
       <div class="empty left">
-        <p>See your university inbox next to your deadlines.</p>
-        <p class="muted">You sign in on Microsoft's page, so Slate never sees your password. It only asks to <b>read</b> mail. It cannot send, delete or move anything.</p>
+        <p>${m.expired ? 'Your Microsoft sign-in expired.' : 'Get told when a doctor emails about coursework.'}</p>
+        <p class="muted">You sign in on Microsoft's own page, so Slate never sees your password. It can only <b>read</b> mail: it cannot send, delete or move anything. Slate checks your inbox every hour and notifies you about assignments, quizzes and deadlines.</p>
         <button class="btn" data-action="mail-signin">Sign in with Microsoft</button>
         ${ui.mailError ? `<p class="error">${esc(ui.mailError)}</p>` : ''}
       </div>`;
   }
-  const items = state.mail.items.filter((m) => ui.mailFilter === 'all' || m.school);
+  const items = m.items.filter((x) => ui.mailFilter === 'all' || x.school);
   return `${head}
     <div class="segmented" role="tablist">
       <button role="tab" aria-selected="${ui.mailFilter === 'school'}" data-action="mail-filter" data-v="school">Coursework</button>
       <button role="tab" aria-selected="${ui.mailFilter === 'all'}" data-action="mail-filter" data-v="all">All</button>
     </div>
     ${ui.mailError ? `<p class="alert is-bad">${esc(ui.mailError)}</p>` : ''}
-    ${items.length ? `<ul class="mail-list">${items.map((m) => `
-      <li class="${m.unread ? 'is-unread' : ''}">
-        <a href="${esc(m.link)}" target="_blank" rel="noopener">
-          <div class="mail-top"><b>${esc(m.from)}</b><time>${U.sameDay(m.received, Date.now()) ? U.fmtTime(m.received) : U.fmtDate(m.received)}</time></div>
-          <p class="mail-subject">${esc(m.subject)}</p>
-          <p class="mail-preview">${esc(m.preview.slice(0, 140))}</p>
+    ${items.length ? `<ul class="mail-list">${items.map((x) => `
+      <li class="${x.unread ? 'is-unread' : ''}">
+        <a href="${esc(x.link)}" target="_blank" rel="noopener">
+          <div class="mail-top"><b>${esc(x.from)}</b><time>${U.sameDay(x.received, Date.now()) ? U.fmtTime(x.received) : U.fmtDate(x.received)}</time></div>
+          <p class="mail-subject">${esc(x.subject)}</p>
+          <p class="mail-preview">${esc(x.preview.slice(0, 140))}</p>
         </a>
-        ${m.school ? `<button class="link-btn" data-action="mail-to-deadline" data-id="${esc(m.id)}">Add as deadline</button>` : ''}
-      </li>`).join('')}</ul>` : `<div class="empty"><p>${state.mail.fetchedAt ? 'No coursework emails in the latest 40.' : 'Loading your inbox...'}</p></div>`}
-    <p class="muted small center">Updated ${ago(state.mail.fetchedAt)}. <button class="link-btn" data-action="mail-signout">Sign out</button></p>`;
+        ${x.school ? `<button class="link-btn" data-action="mail-to-deadline" data-id="${esc(x.id)}">Add as deadline</button>` : ''}
+      </li>`).join('')}</ul>` : `<div class="empty"><p>${m.fetchedAt ? 'No coursework emails in the latest 40.' : 'Loading your inbox...'}</p></div>`}
+    <p class="muted small center">Updated ${ago(m.fetchedAt)}. <button class="link-btn" data-action="mail-signout">Disconnect mail</button></p>`;
 }
 
 function renderSettings() {
@@ -421,6 +436,9 @@ function renderSettings() {
         <label class="field"><span>Morning summary</span>
           <select data-setting="digestHour">${['off', 6, 7, 8, 9, 10].map((h) => `<option value="${h}" ${String(s.digestHour ?? 'off') === String(h) ? 'selected' : ''}>${h === 'off' ? 'Off' : `${h}:00 AM`}</option>`).join('')}</select>
         </label>
+        ${config.mail ? `<label class="field"><span>Coursework emails</span>
+          <div class="chips"><button class="chip ${s.mailAlerts !== false ? 'is-on' : ''}" data-action="toggle-mail-alerts">${s.mailAlerts !== false ? 'Notify me' : 'Off'}</button></div>
+        </label>` : ''}
         <button class="link-btn" data-action="disable-push">Turn notifications off</button>` : `
         <p class="muted small">Get told when a new assignment shows up on Moodle, and before each deadline.</p>
         <button class="btn" data-action="enable-push">Turn on notifications</button>`}
@@ -430,8 +448,8 @@ function renderSettings() {
       <h3 class="section-title">Study planner</h3>
       <p class="muted small">Slate puts study blocks into your free time before each deadline, earliest deadline first.</p>
       <div class="grid2">
-        <label class="field"><span>Day starts</span><input type="time" data-setting="dayStart" value="${s.dayStart}"></label>
-        <label class="field"><span>Day ends</span><input type="time" data-setting="dayEnd" value="${s.dayEnd}"></label>
+        <label class="field"><span>Day starts</span><select data-setting="dayStart">${hourOptions(5 * 60, 13 * 60, s.dayStart)}</select></label>
+        <label class="field"><span>Day ends</span><select data-setting="dayEnd">${hourOptions(17 * 60, 23 * 60 + 30, s.dayEnd)}</select></label>
         <label class="field"><span>Block length</span><select data-setting="blockMin">${[30, 45, 60, 90, 120].map((v) => `<option value="${v}" ${s.blockMin == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select></label>
         <label class="field"><span>Max study a day</span><select data-setting="maxStudyMin">${[120, 180, 240, 300, 360, 480].map((v) => `<option value="${v}" ${s.maxStudyMin == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select></label>
         <label class="field"><span>Default effort per task</span><select data-setting="defaultEstimate">${[60, 90, 120, 180, 240, 360].map((v) => `<option value="${v}" ${s.defaultEstimate == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select></label>
@@ -465,7 +483,7 @@ function render() {
   const r = route();
   view.innerHTML = ROUTES[r]();
   document.body.dataset.route = r;
-  document.querySelectorAll('.tabs a').forEach((a) => a.setAttribute('aria-current', a.dataset.r === r ? 'page' : 'false'));
+  document.querySelectorAll('.dock a').forEach((a) => a.setAttribute('aria-current', a.dataset.r === r ? 'page' : 'false'));
 }
 
 /* --------------------------------------------------------------- sheets */
@@ -496,6 +514,32 @@ function toast(msg) {
 }
 
 const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`;
+const group = (label, input) => `<div class="field" role="group" aria-label="${label}"><span>${label}</span>${input}</div>`;
+
+/* 12-hour time pickers. Native time inputs follow the phone's 24-hour setting, these don't. */
+function timePicker(name, mins) {
+  mins = ((Math.round(mins) % 1440) + 1440) % 1440;
+  const h24 = Math.floor(mins / 60), m = mins % 60, h12 = ((h24 + 11) % 12) + 1;
+  const minutes = [...new Set([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, m])].sort((a, b) => a - b);
+  return `<div class="tp">
+    <select name="${name}_h" aria-label="Hour">${[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((h) => `<option ${h === h12 ? 'selected' : ''}>${h}</option>`).join('')}</select>
+    <b>:</b>
+    <select name="${name}_m" aria-label="Minutes">${minutes.map((x) => `<option value="${x}" ${x === m ? 'selected' : ''}>${U.pad(x)}</option>`).join('')}</select>
+    <select name="${name}_ap" aria-label="AM or PM"><option ${h24 < 12 ? 'selected' : ''}>AM</option><option ${h24 >= 12 ? 'selected' : ''}>PM</option></select>
+  </div>`;
+}
+function readTime(f, name) {
+  let h = Number(f.get(name + '_h')) % 12;
+  if (f.get(name + '_ap') === 'PM') h += 12;
+  return h * 60 + Number(f.get(name + '_m'));
+}
+const minsOf = (ms) => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); };
+const hhmm = (mins) => `${U.pad(Math.floor(mins / 60))}:${U.pad(mins % 60)}`;
+const dateInput = (name, ms) => `<input name="${name}" type="date" required value="${U.toDateInput(ms)}">`;
+function readDate(f, name, mins = 0) {
+  const [y, mo, d] = String(f.get(name)).split('-').map(Number);
+  return new Date(y, mo - 1, d, Math.floor(mins / 60), mins % 60).getTime();
+}
 
 function deadlineForm(d = {}) {
   const editing = !!d.uid;
@@ -512,7 +556,7 @@ function deadlineForm(d = {}) {
         </div>` : `
         ${field('Title', `<input name="title" required maxlength="140" value="${esc(d.title || '')}" placeholder="Physics lab report">`)}
         ${field('Course', `<input name="course" maxlength="60" value="${esc(d.course || '')}" placeholder="PHY101">`)}
-        ${field('Due', `<input name="due" type="datetime-local" required value="${U.toLocalInput(d.due || U.atMinutes(U.addDays(Date.now(), 2), 23 * 60 + 59).getTime())}">`)}`}
+        ${(() => { const due = d.due || U.atMinutes(U.addDays(Date.now(), 2), 23 * 60 + 59).getTime(); return `${field('Due date', dateInput('due', due))}${group('Time', timePicker('due', minsOf(due)))}`; })()}`}
       ${field('How long will it take you?', `<select name="estimate">${[30, 60, 90, 120, 180, 240, 360, 480, 720].map((v) => `<option value="${v}" ${(d.estimateMin ?? state.settings.defaultEstimate) == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select>`)}
       ${editing && d.loggedMin ? `<p class="muted small">You've logged ${U.fmtDuration(d.loggedMin)} on this so far.</p>` : ''}
       <div class="btn-row">
@@ -534,8 +578,8 @@ function classForm(c = {}) {
       </div>
       ${field('Day', `<select name="day">${WEEK_ORDER.map((d) => `<option value="${d}" ${Number(c.day ?? 6) === d ? 'selected' : ''}>${DAY_NAMES[d]}</option>`).join('')}</select>`)}
       <div class="grid2">
-        ${field('Starts', `<input name="start" type="time" required value="${c.start || '09:00'}">`)}
-        ${field('Ends', `<input name="end" type="time" required value="${c.end || '10:30'}">`)}
+        ${group('From', timePicker('start', U.hm(c.start || '09:00')))}
+        ${group('To', timePicker('end', U.hm(c.end || '10:30')))}
       </div>
       <button class="btn" type="submit">${c.id ? 'Save' : 'Add class'}</button>
       ${c.id ? `<button class="link-btn danger" type="button" data-action="del-class" data-id="${c.id}">Delete class</button>` : ''}
@@ -550,8 +594,10 @@ function eventForm(e = {}) {
       ${field('What', `<input name="title" required maxlength="120" value="${esc(e.title || '')}" placeholder="Calculus quiz">`)}
       ${field('Where', `<input name="location" maxlength="60" value="${esc(e.location || '')}" placeholder="Room 204">`)}
       <div class="grid2">
-        ${field('Starts', `<input name="start" type="datetime-local" required value="${U.toLocalInput(start)}">`)}
-        ${field('Ends', `<input name="end" type="datetime-local" required value="${U.toLocalInput(e.end || start + 60 * MIN)}">`)}
+        ${field('Day', dateInput('day', start))}
+        <div></div>
+        ${group('From', timePicker('start', minsOf(start)))}
+        ${group('To', timePicker('end', minsOf(e.end || start + 60 * MIN)))}
       </div>
       <button class="btn" type="submit">${e.id ? 'Save' : 'Add event'}</button>
       ${e.id ? `<button class="link-btn danger" type="button" data-action="del-event" data-id="${e.id}">Delete event</button>` : ''}
@@ -571,8 +617,10 @@ function examForm(x = {}) {
       </div>
       ${field('Course name', `<input name="name" maxlength="80" value="${esc(x.name || '')}" placeholder="Calculus">`)}
       <div class="grid2">
-        ${field('Starts', `<input name="start" type="datetime-local" required value="${U.toLocalInput(start)}">`)}
-        ${field('Ends', `<input name="end" type="datetime-local" required value="${U.toLocalInput(x.end || start + 3 * 60 * MIN)}">`)}
+        ${field('Day', dateInput('day', start))}
+        <div></div>
+        ${group('From', timePicker('start', minsOf(start)))}
+        ${group('To', timePicker('end', minsOf(x.end || start + 3 * 60 * MIN)))}
       </div>
       ${field('Revision you need', `<select name="estimate">${[120, 240, 360, 480, 600, 900, 1200, 1800].map((v) => `<option value="${v}" ${est == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select>`)}
       <button class="btn" type="submit">${x.id ? 'Save' : 'Add exam'}</button>
@@ -606,7 +654,8 @@ function taskForm() {
   openSheet('New task', `
     <form data-form="task">
       ${field('Task', '<input name="title" required maxlength="140" placeholder="Print the lab sheet">')}
-      ${field('At a set time? (optional)', '<input name="start" type="datetime-local">')}
+      ${field('When', '<select name="when"><option value="">Any time</option><option value="set">At a set time</option></select>')}
+      <div class="when-set">${field('Day', dateInput('day', Date.now()))}${group('Time', timePicker('start', Math.ceil((minsOf(Date.now()) + 30) / 15) * 15))}</div>
       ${field('Takes', `<select name="durationMin">${[15, 30, 45, 60, 90, 120].map((v) => `<option value="${v}" ${v === 30 ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select>`)}
       <button class="btn" type="submit">Add task</button>
     </form>`);
@@ -677,7 +726,7 @@ async function serverSync(extra = {}) {
     feeds: state.feeds.map((f) => f.url),
     done: Object.entries(state.status).filter(([, s]) => s.done || s.hidden).map(([uid]) => uid),
     manual: [...state.manual, ...state.exams.map(examAsDeadline)].map(({ uid, title, course, due }) => ({ uid, title, course, due })),
-    settings: { reminders: state.settings.reminders, digestHour: state.settings.digestHour },
+    settings: { reminders: state.settings.reminders, digestHour: state.settings.digestHour, mailAlerts: state.settings.mailAlerts !== false },
     ...extra,
   };
   const res = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -707,12 +756,15 @@ async function enablePush() {
 }
 
 async function loadMail() {
-  if (!config.msClientId || !Mail.isSignedIn() || ui.mailBusy) return;
-  ui.mailBusy = true; ui.mailError = null; render();
+  if (!config.mail || ui.mailBusy) return;
+  ui.mailBusy = true; ui.mailError = null;
+  if (route() === 'mail') render();
   try {
-    state.mail = { items: await Mail.fetchInbox(config.msClientId), fetchedAt: Date.now() };
+    const r = await Mail.fetchMail(state.deviceId);
+    state.mail = { ...state.mail, connected: !!r.connected, expired: !!r.expired, account: r.account, items: r.items || state.mail.items, fetchedAt: r.items ? Date.now() : state.mail.fetchedAt };
+    if (r.error) ui.mailError = r.error;
   } catch (e) {
-    ui.mailError = e.message;
+    ui.mailError = e.message === 'Failed to fetch' ? 'No connection' : e.message;
   }
   ui.mailBusy = false;
   save();
@@ -774,8 +826,8 @@ const actions = {
   'enable-push': enablePush,
   'disable-push': async () => {
     try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); await sub?.unsubscribe(); } catch {}
-    try { await serverSync({ delete: true }); } catch {}
     state.push = { enabled: false, subscription: null };
+    try { await serverSync({ subscription: null }); } catch {}
     save(); toast('Notifications off');
   },
   'test-push': async () => {
@@ -786,6 +838,7 @@ const actions = {
       toast(res.ok ? 'Test sent. Check your notifications.' : j.error);
     } catch (e) { toast(e.message); }
   },
+  'toggle-mail-alerts': () => { state.settings.mailAlerts = state.settings.mailAlerts === false; save(); },
   'toggle-reminder': ({ m }) => {
     m = Number(m);
     const r = state.settings.reminders;
@@ -811,8 +864,13 @@ const actions = {
     resetState();
     toast('Erased');
   },
-  'mail-signin': () => Mail.signIn(config.msClientId),
-  'mail-signout': () => { Mail.signOut(); state.mail = { items: [], fetchedAt: 0 }; save(); },
+  'mail-signin': () => Mail.signIn(state.deviceId),
+  'mail-signout': async () => {
+    if (!confirm('Disconnect your university mail from Slate?')) return;
+    await Mail.signOut(state.deviceId);
+    state.mail = { items: [], fetchedAt: 0, connected: false };
+    save(); toast('Mail disconnected');
+  },
   'mail-refresh': loadMail,
   'mail-filter': ({ v }) => { ui.mailFilter = v; render(); },
   'mail-to-deadline': ({ id }) => {
@@ -829,28 +887,28 @@ const forms = {
     if (uid && !existingManual) {
       setStatus(uid, { estimateMin });
     } else {
-      const item = { uid: uid || 'manual-' + U.newId(), title: f.get('title').trim(), course: f.get('course').trim(), due: U.fromLocalInput(f.get('due')) };
+      const item = { uid: uid || 'manual-' + U.newId(), title: f.get('title').trim(), course: f.get('course').trim(), due: readDate(f, 'due', readTime(f, 'due')) };
       if (existingManual) Object.assign(existingManual, item); else state.manual.push(item);
       setStatus(item.uid, { estimateMin });
     }
     closeSheet(); save(); toast(uid ? 'Saved' : 'Deadline added');
   },
   class: (f) => {
-    const c = { id: f.get('id') || U.newId(), course: f.get('course').trim(), type: f.get('type'), room: f.get('room').trim(), day: Number(f.get('day')), start: f.get('start'), end: f.get('end') };
+    const c = { id: f.get('id') || U.newId(), course: f.get('course').trim(), type: f.get('type'), room: f.get('room').trim(), day: Number(f.get('day')), start: hhmm(readTime(f, 'start')), end: hhmm(readTime(f, 'end')) };
     if (U.hm(c.end) <= U.hm(c.start)) return toast('End time must be after start time');
     const i = state.classes.findIndex((x) => x.id === c.id);
     if (i >= 0) state.classes[i] = c; else state.classes.push(c);
     closeSheet(); save(); toast(i >= 0 ? 'Saved' : 'Class added');
   },
   event: (f) => {
-    const e = { id: f.get('id') || U.newId(), title: f.get('title').trim(), location: f.get('location').trim(), start: U.fromLocalInput(f.get('start')), end: U.fromLocalInput(f.get('end')) };
+    const e = { id: f.get('id') || U.newId(), title: f.get('title').trim(), location: f.get('location').trim(), start: readDate(f, 'day', readTime(f, 'start')), end: readDate(f, 'day', readTime(f, 'end')) };
     if (e.end <= e.start) return toast('End must be after start');
     const i = state.events.findIndex((x) => x.id === e.id);
     if (i >= 0) state.events[i] = e; else state.events.push(e);
     closeSheet(); save(); toast(i >= 0 ? 'Saved' : 'Event added');
   },
   exam: (f) => {
-    const x = { id: f.get('id') || U.newId(), code: f.get('code').trim().toUpperCase().replace(/X$/, 'x'), name: f.get('name').trim(), room: f.get('room').trim(), start: U.fromLocalInput(f.get('start')), end: U.fromLocalInput(f.get('end')) };
+    const x = { id: f.get('id') || U.newId(), code: f.get('code').trim().toUpperCase().replace(/X$/, 'x'), name: f.get('name').trim(), room: f.get('room').trim(), start: readDate(f, 'day', readTime(f, 'start')), end: readDate(f, 'day', readTime(f, 'end')) };
     if (x.end <= x.start) return toast('End must be after start');
     const i = state.exams.findIndex((e) => e.id === x.id);
     if (i >= 0) state.exams[i] = x; else state.exams.push(x);
@@ -864,7 +922,7 @@ const forms = {
     toast(added ? `${added} exam${added > 1 ? 's' : ''} added` : 'Those exams are already in');
   },
   task: (f) => {
-    state.tasks.push({ id: U.newId(), title: f.get('title').trim(), start: U.fromLocalInput(f.get('start')), durationMin: Number(f.get('durationMin')), done: false });
+    state.tasks.push({ id: U.newId(), title: f.get('title').trim(), start: f.get('when') === 'set' ? readDate(f, 'day', readTime(f, 'start')) : null, durationMin: Number(f.get('durationMin')), done: false });
     closeSheet(); save(); toast('Task added');
   },
   feed: async (f) => {
@@ -934,13 +992,11 @@ async function boot() {
     const res = await fetch('/api/config');
     if (res.ok) config = await res.json();
   } catch {}
-  if (config.msClientId) {
-    const r = await Mail.handleRedirect(config.msClientId);
-    if (r === 'signed-in') { location.hash = '#mail'; toast('Mail connected'); loadMail(); }
-    else if (r) { ui.mailError = r; location.hash = '#mail'; }
-  }
+  const back = Mail.handleReturn();
+  if (back?.status === 'ok') toast('Mail connected');
+  else if (back) ui.mailError = back.msg || 'Microsoft sign-in failed';
   render();
   refreshFeeds();
-  if (route() === 'mail') loadMail();
+  if (config.mail && (back?.status === 'ok' || route() === 'mail' || (state.mail.connected && Date.now() - state.mail.fetchedAt > 15 * MIN))) loadMail();
 }
 boot();

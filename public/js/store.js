@@ -19,7 +19,7 @@ function fresh() {
     tasks: [],        // { id, title, start?, durationMin, done }
     exams: [],        // { id, code, name, room, start, end }
     dismissed: [],    // preset suggestions you said no to
-    mail: { items: [], fetchedAt: 0 },
+    mail: { items: [], fetchedAt: 0, connected: false },
     settings: { ...DEFAULT_SETTINGS },
     push: { enabled: false, subscription: null },
     onboarded: false,

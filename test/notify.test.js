@@ -61,3 +61,28 @@ test('expired subscription is dropped', async () => {
   await processUser(u, { now, fetchFeed: async () => [{ uid: 'g', kind: 'deadline', title: 'G', due: now + 48 * H }], send: async () => 'gone' });
   assert.equal(u.subscription, null);
 });
+
+test('coursework emails since the last check are pushed, others ignored', async () => {
+  const u = { ...base(), seen: [], ms: { refresh: 'r', lastSeen: now - 2 * H } };
+  const mail = [
+    { id: 'm1', subject: 'Assignment 3 posted', from: 'Dr. Sara', preview: 'Deadline is Sunday', received: now - H, school: true },
+    { id: 'm2', subject: 'Club meeting', from: 'Student Union', preview: 'Pizza', received: now - 0.5 * H, school: false },
+    { id: 'm0', subject: 'Old quiz', from: 'Dr. X', preview: '', received: now - 3 * H, school: true },
+  ];
+  const sent = [];
+  await processUser(u, { now, fetchFeed: async () => [], fetchMail: async () => mail, send: async (_s, m) => { sent.push(m); return true; } });
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].title, /Dr. Sara: Assignment 3/);
+  assert.equal(sent[0].url, '/#mail');
+  assert.equal(u.ms.lastSeen, now - 0.5 * H);
+  sent.length = 0;
+  await processUser(u, { now: now + H, fetchFeed: async () => [], fetchMail: async () => mail, send: async (_s, m) => { sent.push(m); return true; } });
+  assert.equal(sent.length, 0, 'no repeats');
+});
+
+test('mail alerts can be turned off', async () => {
+  const u = { ...base(), seen: [], settings: { reminders: [], mailAlerts: false }, ms: { refresh: 'r', lastSeen: 0 } };
+  const sent = [];
+  await processUser(u, { now, fetchFeed: async () => [], fetchMail: async () => [{ id: 'a', subject: 'Quiz', from: 'x', preview: '', received: now, school: true }], send: async (_s, m) => { sent.push(m); return true; } });
+  assert.equal(sent.length, 0);
+});

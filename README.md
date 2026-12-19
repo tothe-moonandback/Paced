@@ -11,15 +11,15 @@ Built as a web app (PWA). On iPhone you add it to the Home Screen and it behaves
 - **Study planner**: earliest deadline first. It only uses time you're free (outside classes and events, inside your day hours), caps study per day, never makes blocks shorter than 30 minutes, and warns you when there isn't enough time left.
 - **Exams**: paste the exam table from Student Zone (or add exams one by one). Each exam gets revision blocks in the days before it, starting a week out by default. Exams show in the countdown, the timeline and your reminders.
 - **Week**: your timetable, Saturday to Friday, plus one-off events like quizzes.
-- **Mail**: your university Outlook inbox with coursework emails filtered out, and a button to turn an email into a deadline.
-- **Notifications** (hourly check on the server): new assignment on Moodle, reminders before each deadline (you pick: 1 week, 3 days, 1 day, 6h, 3h, 1h), and a morning summary.
-- Works offline once loaded. Dark mode follows your phone.
+- **Mail**: your university inbox, checked every hour. Coursework emails get a notification, show up on Today, and can be turned into a deadline with one tap.
+- **Notifications** (hourly check on the server): new assignment on Moodle, new coursework email, reminders before each deadline (you pick: 1 week, 3 days, 1 day, 6h, 3h, 1h), and a morning summary.
+- Works offline once loaded. All times are 12-hour.
 
 ## How the university connection works
 
 **Moodle (e-learning.msa.edu.eg)**: Moodle can export your calendar as a private link. That link has every assignment due date in it. Slate reads that link, so no password is stored anywhere.
 
-**University mail**: you sign in on Microsoft's own page. Slate asks for `Mail.Read` only, which means it can read your inbox and nothing else. It cannot send, delete or move mail. The sign-in token stays on your phone.
+**University mail**: you sign in on Microsoft's own page. Slate asks for `Mail.Read` only, which means it can read your inbox and nothing else. It cannot send, delete or move mail.
 
 Your password never touches this app or its server.
 
@@ -71,27 +71,28 @@ Redeploy after adding them (**Deploys**, then **Trigger deploy**).
 
 Treat that link like a password: anyone with it can read your Moodle calendar. If it leaks, export a new one in Moodle.
 
-### 5. Connect university mail (optional)
+### 5. Connect university mail
 
-This needs a Microsoft app registration, which is free.
+This lets Slate check your MSA inbox every hour and notify you about coursework emails (assignments, quizzes, deadlines, sheets), in English or Arabic. It needs a free Microsoft app registration.
 
 1. Go to https://portal.azure.com and sign in (a personal Microsoft account works).
 2. Open **Microsoft Entra ID**, then **App registrations**, then **New registration**.
 3. Name: `Slate`. Supported account types: **Accounts in any organizational directory (Multitenant)**.
-4. Redirect URI: platform **Single-page application (SPA)**, value `https://YOUR-SITE.netlify.app/` (with the slash at the end).
-5. After it's created, open **API permissions**, then **Add a permission**, then **Microsoft Graph**, then **Delegated**, and add `Mail.Read`, `User.Read` and `offline_access`.
-6. Copy the **Application (client) ID** from the Overview page.
-7. In Netlify, add the environment variable `MS_CLIENT_ID` with that ID, and redeploy.
-8. In Slate, open **Mail** and tap **Sign in with Microsoft** using your university account.
+4. Redirect URI: platform **Web**, value `https://YOUR-SITE.netlify.app/api/ms/callback`
+5. Open **API permissions**, then **Add a permission**, then **Microsoft Graph**, then **Delegated**, and add `Mail.Read`, `User.Read` and `offline_access`.
+6. Open **Certificates & secrets**, then **New client secret**. Copy the secret **Value** right away (it's shown once).
+7. Copy the **Application (client) ID** from the Overview page.
+8. In Netlify, add `MS_CLIENT_ID` and `MS_CLIENT_SECRET` with those values, then redeploy.
+9. In Slate, open **Mail** and tap **Sign in with Microsoft**. Use your university account. Your password goes to Microsoft only, never to Slate.
 
-If Microsoft says **"Need admin approval"**, the university's IT has blocked students from approving outside apps. Nothing on our side can get around that. Your options are asking MSA IT to approve the app (it only reads mail), or skipping mail and relying on Moodle, which already has the deadlines.
+If Microsoft says **"Need admin approval"**, MSA's IT has blocked students from approving outside apps. Nothing on our side can get around that. You can ask MSA IT to approve it (it only reads mail), or rely on Moodle, which already has the deadlines.
 
-Microsoft limits web-app sign-ins to 24 hours without activity, so if you don't open the Mail tab for a day you'll be asked to sign in again.
+Read-only means read-only: with `Mail.Read` Slate cannot send, reply, delete or move anything.
 
 ## Privacy
 
-- Your timetable, tasks, settings and mail stay on your phone (browser storage).
-- The server (Netlify Blobs) only keeps what the hourly reminder check needs: your push subscription, your calendar links, which items you've finished, deadlines you added by hand, and your reminder settings.
+- Your timetable, tasks and settings stay on your phone (browser storage).
+- The server (Netlify Blobs) keeps what the hourly check needs: your push subscription, calendar links, finished items, deadlines and exams, reminder settings, and, if you connect mail, the Microsoft sign-in token. Disconnecting mail in the app deletes the token. You can also revoke it any time at https://myapps.microsoft.com.
 - The calendar proxy only accepts known calendar hosts (MSA Moodle, Outlook, Google Calendar). Add more with an `ALLOWED_FEED_HOSTS` env var, comma separated.
 - Use **Settings, Save backup** before you clear Safari data or change phones.
 
@@ -104,7 +105,8 @@ public/                 the app (plain HTML, CSS, JS modules, no build step)
   js/exams.js           reads a pasted exam timetable
   js/preset-exams.js    this term's finals, offered once
   js/ics.js             iCal parser (shared with the server)
-  js/mail.js            Microsoft sign-in and inbox (read-only)
+  js/mail.js            mail tab (talks to /api/mail)
+  js/mailfilter.js      decides which emails are coursework
   js/store.js           local data
   sw.js                 offline cache and notification display
 netlify/functions/
@@ -113,6 +115,10 @@ netlify/functions/
   check.mjs             runs every hour and sends notifications
   test-push.mjs         /api/test-push
   config.mjs            /api/config: public keys for the app
+  ms-login.mjs          /api/ms/login: starts Microsoft sign-in
+  ms-callback.mjs       /api/ms/callback: finishes it, stores the token
+  mail.mjs              /api/mail: inbox for the app, disconnect
+  lib/msgraph.mjs       Microsoft Graph calls (read-only)
   lib/notify.mjs        reminder rules (unit tested)
 test/                   node --test
 ```

@@ -16,13 +16,14 @@ export default async (req) => {
   const prev = (await store.get(body.deviceId, { type: 'json' })) || {};
   const next = {
     ...prev,
-    subscription: body.subscription ?? prev.subscription ?? null,
+    subscription: 'subscription' in body ? body.subscription : prev.subscription ?? null,
     feeds: (body.feeds || []).filter(allowedFeed).slice(0, 10),
     done: (body.done || []).map(String).slice(-2000),
     manual: (body.manual || []).slice(0, 300).map((m) => ({ uid: String(m.uid), title: String(m.title).slice(0, 200), course: String(m.course || '').slice(0, 80), due: Number(m.due) })).filter((m) => m.due > 0),
     settings: {
       reminders: (body.settings?.reminders || [1440, 180]).map(Number).filter((n) => n > 0 && n <= 20160).slice(0, 5),
       digestHour: body.settings?.digestHour === null ? null : Number(body.settings?.digestHour ?? 8),
+      mailAlerts: body.settings?.mailAlerts !== false,
     },
     updatedAt: Date.now(),
   };

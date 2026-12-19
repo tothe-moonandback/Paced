@@ -24,7 +24,7 @@ function left(ms) {
  * Works out which notifications a user should get right now and updates the
  * user's state in place (seen, sent, lastDigest). Returns the messages sent.
  */
-export async function processUser(u, { now, fetchFeed, send, tz = 'Africa/Cairo' }) {
+export async function processUser(u, { now, fetchFeed, fetchMail, send, tz = 'Africa/Cairo' }) {
   const events = [];
   let feedsOk = true;
   for (const url of u.feeds || []) {
@@ -96,11 +96,34 @@ export async function processUser(u, { now, fetchFeed, send, tz = 'Africa/Cairo'
     }
   }
 
+  if (settings.mailAlerts !== false) msgs.push(...(await mailMessages(u, { fetchMail })));
+
   const delivered = [];
   for (const m of msgs) {
-    const r = await send(u.subscription, { ...m, url: '/#deadlines' });
+    const r = await send(u.subscription, { url: '/#deadlines', ...m });
     if (r === 'gone') { u.subscription = null; break; }
     if (r) delivered.push(m);
   }
   return delivered;
+}
+
+/** New coursework emails since the last check (only when mail is connected). */
+export async function mailMessages(u, { fetchMail }) {
+  if (!u.ms?.refresh || !fetchMail) return [];
+  let items;
+  try {
+    items = await fetchMail(u, u.ms.lastSeen);
+    u.ms.error = null;
+  } catch (e) {
+    if (u.ms) u.ms.error = String(e.message || e);
+    return [];
+  }
+  const newer = items.filter((m) => m.received > (u.ms.lastSeen || 0));
+  if (!newer.length) return [];
+  u.ms.lastSeen = Math.max(...newer.map((m) => m.received));
+  const school = newer.filter((m) => m.school);
+  if (school.length > 3) {
+    return [{ title: `${school.length} new coursework emails`, body: school.slice(0, 4).map((m) => m.subject).join('\n'), tag: 'mail-batch', url: '/#mail' }];
+  }
+  return school.map((m) => ({ title: `${m.from}: ${m.subject}`.slice(0, 120), body: m.preview.slice(0, 160), tag: `mail-${String(m.id).slice(-24)}`, url: '/#mail' }));
 }
