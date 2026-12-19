@@ -5,7 +5,7 @@ import { md } from '../public/js/md.js';
 import { state } from '../public/js/store.js';
 import { parseTopics, weekStart, courseOf, minsBetween } from '../public/js/courses.js';
 import { streak, monthSummary } from '../public/js/life.js';
-import { buildRequest } from '../netlify/functions/lib/chatreq.mjs';
+import { buildRequest } from '../public/js/chatreq.js';
 
 /** Reads a store-only zip back into { name: text }. */
 function unzip(buf) {

@@ -548,3 +548,74 @@ button.chip svg { width: 14px; height: 14px; }
 [data-route="ask"] .focus-pill { bottom: calc(var(--dock-h) + var(--safe-b) + 80px); }
 .key-box { width: 100%; min-height: 48px; padding: 0 14px; border-radius: 12px; background: var(--raise); border: 1px solid var(--line); font: 600 15px ui-monospace, monospace; margin: 10px 0 12px; }
 .sheet > .btn { width: 100%; }
+
+/* =============================================================== motion */
+/* Arriving on a screen: blocks rise in, one after another. */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes grow-y { from { transform: scaleY(0); } }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes nudge { 0% { transform: translateX(0); } 35% { transform: translateX(5px); } 100% { transform: translateX(0); } }
+@keyframes draw { from { stroke-dashoffset: 24; } }
+@keyframes bump { 0% { transform: translateY(0); } 35% { transform: translateY(-5px) scale(1.12); } 100% { transform: translateY(0); } }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--exam) 55%, transparent); } 50% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes breathe { 50% { opacity: .55; } }
+@keyframes slide-in { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+
+.view.is-entering > * { animation: rise .5s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.view.is-entering .courses > *, .view.is-entering .chooser > *, .view.is-entering .timeline > *, .view.is-entering .chat > *, .view.is-entering .block-section > .dl, .view.is-entering .starters > * {
+  animation: rise .45s cubic-bezier(.2, .8, .2, 1) both;
+}
+.view.is-entering .courses > :nth-child(2), .view.is-entering .timeline > :nth-child(2) { animation-delay: 60ms; }
+.view.is-entering .courses > :nth-child(3), .view.is-entering .timeline > :nth-child(3) { animation-delay: 120ms; }
+.view.is-entering .courses > :nth-child(4), .view.is-entering .timeline > :nth-child(4) { animation-delay: 180ms; }
+.view.is-entering .courses > :nth-child(5), .view.is-entering .timeline > :nth-child(5) { animation-delay: 240ms; }
+.view.is-entering .courses > :nth-child(n+6), .view.is-entering .timeline > :nth-child(n+6) { animation-delay: 300ms; }
+
+/* Progress fills up when you arrive. */
+.view.is-entering .bar i { transform-origin: left; animation: grow-x .9s cubic-bezier(.2, .8, .2, 1) .25s both; }
+.view.is-entering .wbar i { transform-origin: bottom; animation: grow-y .7s cubic-bezier(.2, .8, .2, 1) both; }
+.view.is-entering .wbar:nth-child(2) i { animation-delay: 40ms; }
+.view.is-entering .wbar:nth-child(3) i { animation-delay: 80ms; }
+.view.is-entering .wbar:nth-child(4) i { animation-delay: 120ms; }
+.view.is-entering .wbar:nth-child(5) i { animation-delay: 160ms; }
+.view.is-entering .wbar:nth-child(6) i { animation-delay: 200ms; }
+.view.is-entering .wbar:nth-child(7) i { animation-delay: 240ms; }
+.view.is-entering .dots i { animation: pop .4s ease-out both; }
+
+/* Press feedback on anything tappable. */
+.btn, .pill, .chip, .icon-btn, .tick, .status, .course-row, .card, .dl-main, .event-row, .class-chip, .starter, .chooser button, .day, .cell-btn, .dock .add, .segmented > * {
+  transition: transform .14s ease, background-color .2s, color .2s, border-color .2s, opacity .2s;
+}
+.btn:active, .pill:active, .chip:active, .icon-btn:active, .starter:active, .chooser button:active, .day:active, .dock .add:active { transform: scale(.94); }
+.course-row:active, .card:active, .dl-main:active, .event-row:active, .class-chip:active, .cell-btn:active { transform: scale(.985); }
+.tick:active, .status:active { transform: scale(.86); }
+.dock a { transition: color .2s; }
+.dock a svg { transition: transform .2s, stroke-width .2s; }
+
+/* The thing you just tapped. */
+.just { animation: pop .38s cubic-bezier(.3, 1.6, .5, 1); }
+.tick.just svg path { stroke-dasharray: 24; animation: draw .35s ease-out both; }
+.just-row { animation: nudge .35s ease-out; }
+.dock a.bump svg { animation: bump .45s cubic-bezier(.3, 1.6, .5, 1); }
+.segmented [aria-selected="true"]::after { animation: grow-x .3s ease-out both; transform-origin: center; }
+
+/* Living details. */
+.dock .add { animation: glow 2.8s ease-in-out 1.2s 2; }
+.hero.is-urgent .countdown { animation: breathe 2.4s ease-in-out infinite; }
+.now-line { animation: breathe 2.6s ease-in-out infinite; }
+.msg.is-new { animation: slide-in .35s cubic-bezier(.2, .8, .2, 1) both; }
+.toast.is-on { transition: opacity .2s, transform .35s cubic-bezier(.3, 1.5, .5, 1); }
+.backdrop { transition: opacity .2s; }
+@property --p { syntax: '<number>'; inherits: true; initial-value: 0; }
+.focus-ring { transition: --p 1s linear; }
+.focus-pill:not([hidden]) { animation: slide-in .35s cubic-bezier(.2, .8, .2, 1); }
+.focus-done p b { display: inline-block; animation: pop .6s cubic-bezier(.3, 1.6, .5, 1) .1s both; }
+.sheet .chooser button { animation: rise .35s cubic-bezier(.2, .8, .2, 1) both; }
+.sheet .chooser button:nth-child(2) { animation-delay: 30ms; }
+.sheet .chooser button:nth-child(3) { animation-delay: 60ms; }
+.sheet .chooser button:nth-child(4) { animation-delay: 90ms; }
+.sheet .chooser button:nth-child(5) { animation-delay: 120ms; }
+.sheet .chooser button:nth-child(6) { animation-delay: 150ms; }
+.sheet .chooser button:nth-child(7) { animation-delay: 180ms; }
+.sheet .chooser button:nth-child(8) { animation-delay: 210ms; }

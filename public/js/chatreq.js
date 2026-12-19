@@ -1,4 +1,5 @@
-// Builds the Messages API request for the Ask tab. Pure, so it can be tested.
+// Builds the Claude request for the Ask tab. Used by the Netlify function and,
+// when the phone talks to Claude directly, by the app itself. Pure, so it's tested.
 export const SYSTEM = `You are the study helper inside Paced, a planner app used by a first-year Computer Science student at MSA University in Egypt.
 
 How to answer:

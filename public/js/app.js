@@ -1,5 +1,6 @@
 import { state, save, onChange, setStatus, replaceState, resetState } from './store.js';
 import { API } from './api.js';
+import * as Motion from './motion.js';
 import { classOccurrences, planStudy } from './planner.js';
 import * as U from './util.js';
 import * as Mail from './mail.js';
@@ -487,9 +488,13 @@ function renderSettings() {
 
     <section class="block-section">
       <h3 class="section-title">Ask</h3>
-      ${!config.chat ? '<p class="muted small">Add ANTHROPIC_API_KEY in Netlify to switch on the study chat.</p>' : state.chatKey ? `
-        <div class="setting-row"><div><b>Set up on this device</b><span class="muted small">Use the key to add your other devices.</span></div><button class="pill" data-action="chat-show-key">Show key</button></div>
-        <button class="link-btn danger" data-action="chat-forget-key">Remove from this device</button>` : '<a class="btn btn-ghost" href="#ask">Set up Ask</a>'}
+      ${state.claudeKey ? `
+        <div class="setting-row"><div><b>Using your own Claude key</b><span class="muted small">Saved on this phone. Ask talks to Claude directly.</span></div><button class="pill" data-action="claude-key">Change</button></div>
+        <button class="link-btn danger" data-action="claude-key-forget">Remove key</button>` : ''}
+      ${config.chat && state.chatKey ? `
+        <div class="setting-row"><div><b>Paced server set up</b><span class="muted small">Use the key to add your other devices.</span></div><button class="pill" data-action="chat-show-key">Show key</button></div>
+        <button class="link-btn danger" data-action="chat-forget-key">Remove from this device</button>` : ''}
+      ${!state.claudeKey && !(config.chat && state.chatKey) ? '<a class="btn btn-ghost" href="#ask">Set up Ask</a>' : ''}
     </section>
 
     <section class="block-section">
@@ -520,9 +525,12 @@ const route = () => {
 };
 const TAB = { deadlines: 'study', week: 'study', course: 'study', mail: 'today', settings: 'today' };
 
+let lastRoute = null;
 function render() {
   planCache = null;
   const r = route();
+  const entering = r !== lastRoute || location.hash !== render.hash;
+  lastRoute = r; render.hash = location.hash;
   // Keep what you were typing (chat box) across re-renders.
   const kept = [...document.querySelectorAll('[data-keep]')].map((el) => [el.id, el.value, document.activeElement === el]);
   view.innerHTML = ROUTES[r]();
@@ -534,6 +542,11 @@ function render() {
   document.body.dataset.route = r;
   const tab = TAB[r] || r;
   document.querySelectorAll('.dock a').forEach((a) => a.setAttribute('aria-current', a.dataset.r === tab ? 'page' : 'false'));
+  if (entering) {
+    Motion.enter(view);
+    Motion.bumpTab(document.querySelector(`.dock a[data-r="${tab}"]`));
+  }
+  if (r === 'ask') Chat.afterRender();
 }
 
 function deadlineForm(d = {}) {
@@ -848,7 +861,7 @@ const actions = {
     save();
   },
   export: () => {
-    const blob = new Blob([JSON.stringify({ ...state, mail: undefined, chatKey: undefined }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ ...state, mail: undefined, chatKey: undefined, claudeKey: undefined }, null, 2)], { type: 'application/json' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `paced-backup-${new Date().toISOString().slice(0, 10)}.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -950,6 +963,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   e.stopPropagation();
   fn({ ...el.dataset }, el);
+  Motion.just(el.dataset);
 });
 
 document.addEventListener('submit', (e) => {
@@ -967,7 +981,7 @@ document.addEventListener('change', (e) => {
       try {
         const data = JSON.parse(t);
         if (data.version !== 1) throw new Error();
-        replaceState({ ...data, deviceId: state.deviceId, push: state.push, chatKey: state.chatKey });
+        replaceState({ ...data, deviceId: state.deviceId, push: state.push, chatKey: state.chatKey, claudeKey: state.claudeKey });
         toast('Backup restored');
       } catch { toast("That file isn't a Paced backup"); }
     });
@@ -1002,9 +1016,10 @@ async function boot() {
   render();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   try {
-    const res = await fetch(API + '/api/config');
-    if (res.ok) Object.assign(config, await res.json());
-  } catch {}
+    const res = await fetch(API + '/api/config', { signal: AbortSignal.timeout(8000) });
+    if (res.ok) Object.assign(config, await res.json(), { reachable: true });
+    else config.reachable = false;
+  } catch { config.reachable = false; }
   const back = Mail.handleReturn();
   if (back?.status === 'ok') toast('Mail connected');
   else if (back) ui.mailError = back.msg || 'Microsoft sign-in failed';

@@ -1,4 +1,4 @@
-const CACHE = 'paced-v3';
+const CACHE = 'paced-v4';
 const SHELL = [
   './',
   'index.html',
@@ -7,6 +7,8 @@ const SHELL = [
   'js/api.js',
   'js/app.js',
   'js/chat.js',
+  'js/chatreq.js',
+  'js/motion.js',
   'js/courses.js',
   'js/ctx.js',
   'js/demo.js',

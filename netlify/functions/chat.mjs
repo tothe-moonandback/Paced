@@ -2,7 +2,7 @@ import { withCors } from './lib/cors.mjs';
 import { json } from './lib/server.mjs';
 import { isOwner } from './lib/owner.mjs';
 import { claude, materials, MODEL, usesFallback } from './lib/claude.mjs';
-import { buildRequest, SENTINEL } from './lib/chatreq.mjs';
+import { buildRequest, SENTINEL } from '../../public/js/chatreq.js';
 
 export default withCors(async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);

@@ -35,6 +35,7 @@ function fresh() {
     spend: [],        // { id, amount, cat, note, at }
     chats: {},        // course code or 'general' -> [{ role, text, at }]
     chatKey: null,    // owner key for the Ask tab on this device
+    claudeKey: null,  // your own Claude API key, when Ask talks to Claude directly
   };
 }
 
