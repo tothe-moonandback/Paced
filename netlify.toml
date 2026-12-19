@@ -9,3 +9,8 @@
   for = "/sw.js"
   [headers.values]
     Cache-Control = "no-cache"
+
+# Asked for on the "Deploy to Netlify" page. Push notification keys are made
+# automatically on first run, so they're not needed here.
+[template.environment]
+  ANTHROPIC_API_KEY = "Claude API key for the Ask tab, from console.anthropic.com (starts with sk-ant-)"

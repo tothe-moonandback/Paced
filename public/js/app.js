@@ -2,15 +2,20 @@ import { state, save, onChange, setStatus, replaceState, resetState } from './st
 import { classOccurrences, planStudy } from './planner.js';
 import * as U from './util.js';
 import * as Mail from './mail.js';
+import { $, I, openSheet, closeSheet, toast, field, group, timePicker, readTime, minsOf, hhmm, dateInput, readDate } from './ui.js';
 import { demoState } from './demo.js';
 import { parseExamTable } from './exams.js';
 import { PRESET_EXAMS } from './preset-exams.js';
+import { ctx } from './ctx.js';
+import * as Courses from './courses.js';
+import * as Focus from './focus.js';
+import * as Life from './life.js';
+import * as Chat from './chat.js';
 
 const { esc, DAY, MIN } = U;
-const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view');
 
-let config = { publicKey: null, mail: false };
+const config = ctx.config;
 const ui = {
   day: U.startOfDay(Date.now()).getTime(),
   filter: 'upcoming',
@@ -18,21 +23,6 @@ const ui = {
   busy: false,
   mailBusy: false,
   mailError: null,
-};
-
-/* ---------------------------------------------------------------- icons */
-const I = {
-  today: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
-  list: '<svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.2 1.2L6.8 5M3.5 12l1.2 1.2L6.8 11M3.5 18l1.2 1.2L6.8 17"/></svg>',
-  week: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
-  mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>',
-  settings: '<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>',
-  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
-  refresh: '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4"/></svg>',
-  check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
-  close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-  out: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
-  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></svg>',
 };
 
 /* ----------------------------------------------------------------- data */
@@ -192,13 +182,34 @@ function renderToday() {
         <p class="eyebrow">${greeting}</p>
         <h1>${new Date(now).toLocaleDateString('en-GB', { weekday: 'long' })}<span>${new Date(now).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</span></h1>
       </div>
-      <div class="top-actions">${refreshButton()}<a class="icon-btn" href="#settings" aria-label="Settings">${I.settings}</a></div>
+      <div class="top-actions">${refreshButton()}${mailIcon()}<a class="icon-btn" href="#settings" aria-label="Settings">${I.settings}</a></div>
     </header>
     ${hero}
+    ${todayStudy(now)}
     ${alerts.length ? `<div class="alerts">${alerts.join('')}</div>` : ''}
     <nav class="strip" aria-label="Pick a day">${strip}</nav>
     <section class="timeline" aria-label="Schedule">${rows}</section>
-    ${taskList}`;
+    ${taskList}
+    ${Life.dueToday().length ? `<section class="block-section"><h3 class="section-title">Habits<a class="link-btn" href="#life">All</a></h3>${Life.habitChecklist(true)}</section>` : ''}`;
+}
+
+function mailIcon() {
+  if (!config.mail) return '';
+  const unread = (state.mail.items || []).filter((x) => x.school && x.unread).length;
+  return `<a class="icon-btn" href="#mail" aria-label="Mail${unread ? `, ${unread} unread` : ''}">${I.mail}${unread ? `<i class="badge">${unread > 9 ? '9+' : unread}</i>` : ''}</a>`;
+}
+
+/** One line under the hero: study done today, and a button to start focusing. */
+function todayStudy(now) {
+  const from = U.startOfDay(now).getTime();
+  const done = state.studyLog.filter((l) => l.start >= from && l.start < from + DAY).reduce((s, l) => s + l.min, 0);
+  const planned = plan().blocks.filter((b) => b.start >= from && b.start < from + DAY).reduce((s, b) => s + (b.end - b.start) / MIN, 0);
+  const next = plan().blocks.find((b) => b.end > now);
+  const course = next ? Courses.courseOf(`${next.course || ''} ${next.title}`) : null;
+  return `<div class="today-study">
+    <p><b>${U.fmtDuration(done) || '0 min'}</b> studied today${planned ? `, ${U.fmtDuration(planned)} planned` : ''}</p>
+    <button class="pill" data-action="focus-start" ${course ? `data-course="${esc(course)}"` : ''} ${next ? `data-uid="${esc(next.uid)}"` : ''}>${I.play}Focus</button>
+  </div>`;
 }
 
 /** "8d 19h" as scoreboard digits with small units. */
@@ -229,7 +240,10 @@ function row(it, now) {
   let open = '';
   if (it.kind === 'study') {
     sub = `${esc(it.course || 'Study block')}, ${U.fmtDuration((it.end - it.start) / MIN)}`;
-    action = `<button class="pill" data-action="study-done" data-uid="${esc(it.uid)}" data-min="${(it.end - it.start) / MIN}">Done</button>`;
+    const code = Courses.courseOf(`${it.course || ''} ${it.title}`);
+    action = it.start <= now && it.end > now && code
+      ? `<button class="pill" data-action="focus-start" data-course="${esc(code)}" data-uid="${esc(it.uid)}" data-min="${Math.round((it.end - now) / MIN)}">Start</button>`
+      : `<button class="pill" data-action="study-done" data-uid="${esc(it.uid)}" data-min="${(it.end - it.start) / MIN}" data-start="${it.start}">Done</button>`;
     open = `data-action="open-deadline" data-uid="${esc(it.uid)}"`;
   } else if (it.kind === 'deadline') {
     open = `data-action="open-deadline" data-uid="${esc(it.uid)}"`;
@@ -278,7 +292,8 @@ function renderDeadlines() {
       <div><h1>Deadlines</h1><p class="muted small">${state.feeds.length ? `Synced ${ago(lastSync)}` : 'No calendar connected'}</p></div>
       ${refreshButton()}
     </header>
-    <div class="segmented" role="tablist">
+    ${Courses.studyTabs('deadlines')}
+    <div class="segmented is-small" role="tablist">
       <button role="tab" aria-selected="${ui.filter === 'upcoming'}" data-action="filter" data-v="upcoming">Open</button>
       <button role="tab" aria-selected="${ui.filter === 'done'}" data-action="filter" data-v="done">Done</button>
     </div>
@@ -322,6 +337,7 @@ function renderWeek() {
   const upcoming = state.events.filter((e) => e.end > Date.now()).sort((a, b) => a.start - b.start);
   return `
     <header class="top"><div><h1>Week</h1><p class="muted small">Your timetable repeats every week.</p></div></header>
+    ${Courses.studyTabs('week')}
     <div class="week">${days}</div>
     ${examSection()}
     <section class="block-section">
@@ -460,6 +476,22 @@ function renderSettings() {
     </section>
 
     <section class="block-section">
+      <h3 class="section-title">Study tracker</h3>
+      <div class="grid2">
+        <label class="field"><span>Weekly goal per course</span><select data-setting="weeklyTargetMin">${[60, 120, 180, 240, 300, 360, 480].map((v) => `<option value="${v}" ${s.weeklyTargetMin == v ? 'selected' : ''}>${U.fmtDuration(v)}</option>`).join('')}</select></label>
+        <label class="field"><span>Focus break</span><select data-setting="breakMin2">${[3, 5, 10, 15].map((v) => `<option value="${v}" ${s.breakMin2 == v ? 'selected' : ''}>${v} min</option>`).join('')}</select></label>
+      </div>
+      <p class="muted small">Set a different goal for one course from its page.</p>
+    </section>
+
+    <section class="block-section">
+      <h3 class="section-title">Ask</h3>
+      ${!config.chat ? '<p class="muted small">Add ANTHROPIC_API_KEY in Netlify to switch on the study chat.</p>' : state.chatKey ? `
+        <div class="setting-row"><div><b>Set up on this device</b><span class="muted small">Use the key to add your other devices.</span></div><button class="pill" data-action="chat-show-key">Show key</button></div>
+        <button class="link-btn danger" data-action="chat-forget-key">Remove from this device</button>` : '<a class="btn btn-ghost" href="#ask">Set up Ask</a>'}
+    </section>
+
+    <section class="block-section">
       <h3 class="section-title">Your data</h3>
       <p class="muted small">Everything lives on this phone. Back it up before you switch devices.</p>
       <div class="btn-row">
@@ -472,73 +504,35 @@ function renderSettings() {
       </div>
       <input type="file" id="import-file" accept="application/json" hidden>
     </section>
-    <p class="muted small center">Paced 1.0</p>`;
+    <p class="muted small center">Paced 2.0</p>`;
 }
 
-const ROUTES = { today: renderToday, deadlines: renderDeadlines, week: renderWeek, mail: renderMail, settings: renderSettings };
-const route = () => (ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'today');
+const ROUTES = {
+  today: renderToday, deadlines: renderDeadlines, week: renderWeek, mail: renderMail, settings: renderSettings,
+  study: Courses.renderStudy, course: () => Courses.renderCourse(decodeURIComponent(location.hash.slice(8))),
+  ask: Chat.renderAsk, life: Life.renderLife,
+};
+const route = () => {
+  const h = location.hash.slice(1);
+  if (h.startsWith('course-')) return 'course';
+  return ROUTES[h] ? h : 'today';
+};
+const TAB = { deadlines: 'study', week: 'study', course: 'study', mail: 'today', settings: 'today' };
 
 function render() {
   planCache = null;
   const r = route();
+  // Keep what you were typing (chat box) across re-renders.
+  const kept = [...document.querySelectorAll('[data-keep]')].map((el) => [el.id, el.value, document.activeElement === el]);
   view.innerHTML = ROUTES[r]();
+  for (const [id, value, focused] of kept) {
+    const el = document.getElementById(id);
+    if (el && value) el.value = value;
+    if (el && focused) el.focus({ preventScroll: true });
+  }
   document.body.dataset.route = r;
-  document.querySelectorAll('.dock a').forEach((a) => a.setAttribute('aria-current', a.dataset.r === r ? 'page' : 'false'));
-}
-
-/* --------------------------------------------------------------- sheets */
-function openSheet(title, body) {
-  const root = $('#sheet-root');
-  root.innerHTML = `
-    <div class="backdrop" data-action="close-sheet"></div>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-      <div class="grab"></div>
-      <header><h2>${esc(title)}</h2><button class="icon-btn subtle" data-action="close-sheet" aria-label="Close">${I.close}</button></header>
-      ${body}
-    </div>`;
-  root.classList.add('is-open');
-  setTimeout(() => root.querySelector('input:not([type=hidden]), select, textarea')?.focus({ preventScroll: true }), 250);
-}
-function closeSheet() {
-  const root = $('#sheet-root');
-  root.classList.remove('is-open');
-  root.innerHTML = '';
-}
-
-function toast(msg) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.classList.add('is-on');
-  clearTimeout(toast.t);
-  toast.t = setTimeout(() => t.classList.remove('is-on'), 2600);
-}
-
-const field = (label, input) => `<label class="field"><span>${label}</span>${input}</label>`;
-const group = (label, input) => `<div class="field" role="group" aria-label="${label}"><span>${label}</span>${input}</div>`;
-
-/* 12-hour time pickers. Native time inputs follow the phone's 24-hour setting, these don't. */
-function timePicker(name, mins) {
-  mins = ((Math.round(mins) % 1440) + 1440) % 1440;
-  const h24 = Math.floor(mins / 60), m = mins % 60, h12 = ((h24 + 11) % 12) + 1;
-  const minutes = [...new Set([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, m])].sort((a, b) => a - b);
-  return `<div class="tp">
-    <select name="${name}_h" aria-label="Hour">${[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((h) => `<option ${h === h12 ? 'selected' : ''}>${h}</option>`).join('')}</select>
-    <b>:</b>
-    <select name="${name}_m" aria-label="Minutes">${minutes.map((x) => `<option value="${x}" ${x === m ? 'selected' : ''}>${U.pad(x)}</option>`).join('')}</select>
-    <select name="${name}_ap" aria-label="AM or PM"><option ${h24 < 12 ? 'selected' : ''}>AM</option><option ${h24 >= 12 ? 'selected' : ''}>PM</option></select>
-  </div>`;
-}
-function readTime(f, name) {
-  let h = Number(f.get(name + '_h')) % 12;
-  if (f.get(name + '_ap') === 'PM') h += 12;
-  return h * 60 + Number(f.get(name + '_m'));
-}
-const minsOf = (ms) => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); };
-const hhmm = (mins) => `${U.pad(Math.floor(mins / 60))}:${U.pad(mins % 60)}`;
-const dateInput = (name, ms) => `<input name="${name}" type="date" required value="${U.toDateInput(ms)}">`;
-function readDate(f, name, mins = 0) {
-  const [y, mo, d] = String(f.get(name)).split('-').map(Number);
-  return new Date(y, mo - 1, d, Math.floor(mins / 60), mins % 60).getTime();
+  const tab = TAB[r] || r;
+  document.querySelectorAll('.dock a').forEach((a) => a.setAttribute('aria-current', a.dataset.r === tab ? 'page' : 'false'));
 }
 
 function deadlineForm(d = {}) {
@@ -685,7 +679,11 @@ function addChooser() {
       <button data-action="add-type" data-t="class"><span class="sw k-class"></span><b>Class</b><span>Repeats every week</span></button>
       <button data-action="add-type" data-t="exam"><span class="sw k-exam"></span><b>Exam</b><span>Midterm or final</span></button>
       <button data-action="add-type" data-t="task"><span class="sw k-task"></span><b>Task</b><span>A quick to-do</span></button>
-    </div>`);
+      <button data-action="add-type" data-t="log"><span class="sw k-study"></span><b>Study time</b><span>Log time on a course</span></button>
+      <button data-action="add-type" data-t="spend"><span class="sw k-money"></span><b>Spending</b><span>What you just paid</span></button>
+      <button data-action="add-type" data-t="habit"><span class="sw k-habit"></span><b>Habit</b><span>Something to do daily</span></button>
+    </div>
+    <button class="btn" data-action="focus-pick">${I.timer}Start a focus session</button>`);
 }
 
 /* -------------------------------------------------------------- syncing */
@@ -780,7 +778,7 @@ const actions = {
   'close-sheet': closeSheet,
   refresh: () => refreshFeeds(true),
   add: addChooser,
-  'add-type': ({ t }) => ({ deadline: () => deadlineForm(), event: () => eventForm(), class: () => classForm(), task: taskForm, exam: () => examForm() })[t](),
+  'add-type': ({ t }) => ({ deadline: () => deadlineForm(), event: () => eventForm(), class: () => classForm(), task: taskForm, exam: () => examForm(), log: () => Courses.logForm(), spend: () => Life.spendForm(), habit: () => Life.actions['habit-new']() })[t](),
   'select-day': ({ day }) => { ui.day = Number(day); render(); },
   filter: ({ v }) => { ui.filter = v; render(); },
   'open-deadline': ({ uid }) => {
@@ -803,9 +801,12 @@ const actions = {
   },
   'hide-deadline': ({ uid }) => { setStatus(uid, { hidden: true }); closeSheet(); save(); toast('Hidden'); },
   'del-deadline': ({ uid }) => { state.manual = state.manual.filter((m) => m.uid !== uid); delete state.status[uid]; closeSheet(); save(); toast('Deleted'); },
-  'study-done': ({ uid, min }) => {
+  'study-done': ({ uid, min, start }) => {
     const st = state.status[uid] || {};
     setStatus(uid, { loggedMin: (st.loggedMin || 0) + Number(min) });
+    const d = findDeadline(uid);
+    const code = d && Courses.courseOf(`${d.course || ''} ${d.title}`);
+    if (code) Courses.addLog({ course: code, start: Number(start) || Date.now() - Number(min) * MIN, min: Number(min), source: 'plan', note: d.title });
     save();
     toast(`Logged ${U.fmtDuration(Number(min))}`);
   },
@@ -846,7 +847,7 @@ const actions = {
     save();
   },
   export: () => {
-    const blob = new Blob([JSON.stringify({ ...state, mail: undefined }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ ...state, mail: undefined, chatKey: undefined }, null, 2)], { type: 'application/json' });
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `paced-backup-${new Date().toISOString().slice(0, 10)}.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -878,6 +879,8 @@ const actions = {
     if (m) deadlineForm({ title: m.subject.slice(0, 140) });
   },
 };
+
+Object.assign(actions, Courses.actions, Focus.actions, Life.actions, Chat.actions);
 
 const forms = {
   deadline: (f) => {
@@ -936,6 +939,8 @@ const forms = {
   },
 };
 
+Object.assign(forms, Courses.forms, Focus.forms, Life.forms, Chat.forms);
+
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
   if (!el) return;
@@ -950,17 +955,18 @@ document.addEventListener('submit', (e) => {
   const form = e.target.closest('[data-form]');
   if (!form) return;
   e.preventDefault();
-  forms[form.dataset.form]?.(new FormData(form));
+  forms[form.dataset.form]?.(new FormData(form), form);
 });
 
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (Courses.onFormChange(el)) return;
   if (el.id === 'import-file' && el.files[0]) {
     el.files[0].text().then((t) => {
       try {
         const data = JSON.parse(t);
         if (data.version !== 1) throw new Error();
-        replaceState({ ...data, deviceId: state.deviceId, push: state.push });
+        replaceState({ ...data, deviceId: state.deviceId, push: state.push, chatKey: state.chatKey });
         toast('Backup restored');
       } catch { toast("That file isn't a Paced backup"); }
     });
@@ -980,17 +986,23 @@ onChange(() => { render(); scheduleServerSync(); });
 window.addEventListener('hashchange', () => {
   render();
   window.scrollTo(0, 0);
+  if (route() === 'ask') Chat.afterRender();
   if (route() === 'mail' && Date.now() - state.mail.fetchedAt > 5 * MIN) loadMail();
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { refreshFeeds(); render(); } });
 setInterval(() => { if (document.visibilityState === 'visible' && !$('#sheet-root').classList.contains('is-open')) render(); }, 60 * 1000);
 
+ctx.allDeadlines = allDeadlines;
+ctx.plan = plan;
+
 async function boot() {
+  Focus.initFocus();
+  Chat.initChat();
   render();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   try {
     const res = await fetch('/api/config');
-    if (res.ok) config = await res.json();
+    if (res.ok) Object.assign(config, await res.json());
   } catch {}
   const back = Mail.handleReturn();
   if (back?.status === 'ok') toast('Mail connected');

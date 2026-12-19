@@ -23,12 +23,32 @@ export async function fetchFeed(url) {
   return parseICS(text);
 }
 
+export const configStore = () => getStore('paced-config');
+
+// VAPID keys: use the env vars if set, otherwise make a pair once and keep it in Blobs,
+// so push works on a fresh deploy with nothing to configure.
+let vapid = null;
+export async function getVapid() {
+  if (vapid) return vapid;
+  const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY } = process.env;
+  if (VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY) {
+    vapid = { publicKey: VAPID_PUBLIC_KEY, privateKey: VAPID_PRIVATE_KEY };
+  } else {
+    const store = configStore();
+    vapid = await store.get('vapid', { type: 'json' });
+    if (!vapid) {
+      vapid = webpush.generateVAPIDKeys();
+      await store.setJSON('vapid', vapid);
+    }
+  }
+  return vapid;
+}
+
 let pushReady = false;
-export function initPush() {
+export async function initPush() {
   if (pushReady) return true;
-  const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env;
-  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return false;
-  webpush.setVapidDetails(VAPID_SUBJECT || 'mailto:paced@example.com', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
+  const { publicKey, privateKey } = await getVapid();
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:paced@example.com', publicKey, privateKey);
   pushReady = true;
   return true;
 }

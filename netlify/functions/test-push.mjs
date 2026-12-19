@@ -2,7 +2,7 @@ import { userStore, initPush, sendPush, validDeviceId, json } from './lib/server
 
 export default async (req) => {
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
-  if (!initPush()) return json({ error: 'VAPID keys are not set in Netlify environment variables.' }, 500);
+  if (!(await initPush())) return json({ error: 'VAPID keys are not set in Netlify environment variables.' }, 500);
   const { deviceId } = await req.json().catch(() => ({}));
   if (!validDeviceId(deviceId)) return json({ error: 'Bad device id' }, 400);
   const u = await userStore().get(deviceId, { type: 'json' });

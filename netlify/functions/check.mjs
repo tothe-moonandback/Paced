@@ -7,7 +7,7 @@ const fetchMail = async (u, since) => inbox(await accessTokenFor(u), { top: 25, 
 // Runs every hour: pulls each saved calendar and the inbox (if connected),
 // sends new-deadline alerts, coursework email alerts, reminders and the morning digest.
 export default async () => {
-  if (!initPush()) { console.error('VAPID keys missing'); return; }
+  if (!(await initPush())) { console.error('VAPID keys missing'); return; }
   const store = userStore();
   const { blobs } = await store.list();
   const now = Date.now();

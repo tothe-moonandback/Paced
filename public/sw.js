@@ -1,5 +1,29 @@
-const CACHE = 'paced-v1';
-const SHELL = ['/', '/index.html', '/styles.css', '/manifest.webmanifest', '/js/app.js', '/js/store.js', '/js/util.js', '/js/ics.js', '/js/planner.js', '/js/mail.js', '/js/demo.js', '/js/exams.js', '/js/preset-exams.js', '/icons/icon-192.png'];
+const CACHE = 'paced-v2';
+const SHELL = [
+  '/',
+  '/index.html',
+  '/styles.css',
+  '/manifest.webmanifest',
+  '/js/app.js',
+  '/js/chat.js',
+  '/js/courses.js',
+  '/js/ctx.js',
+  '/js/demo.js',
+  '/js/exams.js',
+  '/js/focus.js',
+  '/js/ics.js',
+  '/js/life.js',
+  '/js/mail.js',
+  '/js/mailfilter.js',
+  '/js/md.js',
+  '/js/planner.js',
+  '/js/preset-exams.js',
+  '/js/store.js',
+  '/js/ui.js',
+  '/js/util.js',
+  '/js/xlsx.js',
+  '/icons/icon-192.png',
+];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
