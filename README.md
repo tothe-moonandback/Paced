@@ -4,6 +4,8 @@
 
 A planner for uni and the rest of your day. It pulls your assignment deadlines from Moodle, puts them next to your weekly timetable, and fills your free time with study blocks so you finish before each deadline. Each course gets its own study tracker you can download as an Excel sheet, there's a focus timer that logs your hours, a study chat that answers from your own course files, and a Life tab for habits and spending. It sends push notifications when a new assignment shows up and before things are due, and it can watch your university inbox (read-only).
 
+Open it at https://tothe-moonandback.github.io/Paced/ (GitHub Pages) or https://paced-ukbh.netlify.app (Netlify). Both are the same app and update on every push to `main`; the server parts always run on Netlify.
+
 Built as a web app (PWA). On iPhone you add it to the Home Screen and it behaves like a normal app, notifications included.
 
 ## What it does
